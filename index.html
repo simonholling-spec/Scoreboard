@@ -18,14 +18,14 @@
   <script type="text/babel">
 
 // ─────────────────────────────────────────
-// 🔧 DEINE FIREBASE URL HIER EINTRAGEN:
+// 🔧 DEINE FIREBASE URL:
 const FIREBASE_URL = "https://quiztesse-scoreboard-default-rtdb.europe-west1.firebasedatabase.app";
 // ─────────────────────────────────────────
 
 const { useState, useEffect, useCallback, useRef } = React;
 
 const TEAM_COLORS = ["#d4a843","#c0392b","#2980b9","#27ae60","#8e44ad","#e67e22","#16a085","#d35400","#2c3e50","#f39c12"];
-const EVENT_IMG = "https://static.wixstatic.com/media/aca173_704f082cb8254b849980e2ae0a9d89f7~mv2.png/v1/fill/w_980,h_548,al_c,q_90,usm_0.66_1.00_0.01,enc_auto/aca173_704f082cb8254b849980e2ae0a9d89f7~mv2.png";
+const DEFAULT_IMG = "https://static.wixstatic.com/media/aca173_704f082cb8254b849980e2ae0a9d89f7~mv2.png/v1/fill/w_980,h_548,al_c,q_90,usm_0.66_1.00_0.01,enc_auto/aca173_704f082cb8254b849980e2ae0a9d89f7~mv2.png";
 const POLL_MS = 500;
 const FB_PATH = "/scoreboard-teams.json";
 
@@ -55,30 +55,41 @@ function App() {
   const [animating, setAnimating] = useState(null);
   const [fbStatus, setFbStatus] = useState("idle");
   const [scoreInputs, setScoreInputs] = useState({});
+
   const [title, setTitle] = useState("Adieu Quiztesse – Fußball Edition");
   const [subtitle, setSubtitle] = useState("Vol. III");
-  const [headerImg, setHeaderImg] = useState(EVENT_IMG);
+  const [headerImg, setHeaderImg] = useState(DEFAULT_IMG);
   const [editingTitle, setEditingTitle] = useState(false);
-  const editingTitleRef = useRef(false);
-  const setEditingTitleBoth = (val) => { editingTitleRef.current = val; setEditingTitle(val); };
 
+  // Ref, damit das Polling während des Bearbeitens die Werte NICHT überschreibt
+  const editingTitleRef = useRef(false);
+  const openTitleEditor = () => { editingTitleRef.current = true; setEditingTitle(true); };
+  const closeTitleEditor = () => { editingTitleRef.current = false; setEditingTitle(false); };
+
+  // ---- Firebase lesen ----
   const loadTeams = useCallback(async () => {
     try {
       const res = await fetch(FIREBASE_URL + FB_PATH);
       if (!res.ok) { setFbStatus("error"); return; }
       const data = await res.json();
       if (data && typeof data === "object" && !Array.isArray(data)) {
-        if (Array.isArray(data.teams)) { setTeams(data.teams); setFbStatus("ok"); }
-        else { setTeams([]); setFbStatus("ok"); }
-        if (data.title && !editingTitleRef.current) setTitle(data.title);
-        if (data.subtitle && !editingTitleRef.current) setSubtitle(data.subtitle);
-        if (data.headerImg && !editingTitleRef.current) setHeaderImg(data.headerImg);
-      } else if (Array.isArray(data)) { setTeams(data); setFbStatus("ok"); }
-      else if (data === null) { setTeams([]); setFbStatus("ok"); }
+        setTeams(Array.isArray(data.teams) ? data.teams : []);
+        setFbStatus("ok");
+        if (!editingTitleRef.current) {
+          if (typeof data.title === "string") setTitle(data.title);
+          if (typeof data.subtitle === "string") setSubtitle(data.subtitle);
+          if (typeof data.headerImg === "string") setHeaderImg(data.headerImg);
+        }
+      } else if (Array.isArray(data)) {
+        setTeams(data); setFbStatus("ok");
+      } else if (data === null) {
+        setTeams([]); setFbStatus("ok");
+      }
     } catch { setFbStatus("error"); }
   }, []);
 
-  const saveTeams = useCallback(async (t, ti, su, img) => {
+  // ---- Firebase schreiben (nutzt immer die aktuellsten Werte via Argumente) ----
+  const saveAll = useCallback(async (t, ti, su, img) => {
     try {
       await fetch(FIREBASE_URL + FB_PATH, {
         method: "PUT", headers: {"Content-Type":"application/json"},
@@ -93,9 +104,12 @@ function App() {
     return () => clearInterval(id);
   }, [loadTeams]);
 
-  const update = (t) => { setTeams(t); saveTeams(t, title, subtitle, headerImg); };
-  const updateTitle = (ti, su) => { setTitle(ti); setSubtitle(su); saveTeams(teams, ti, su, headerImg); };
-  const updateHeaderImg = (img) => { setHeaderImg(img); saveTeams(teams, title, subtitle, img); };
+  // Teams ändern → speichert Teams + aktuelle Titel-Werte
+  const update = (t) => { setTeams(t); saveAll(t, title, subtitle, headerImg); };
+
+  // Titel/Bild speichern
+  const saveTitleEditor = () => { saveAll(teams, title, subtitle, headerImg); closeTitleEditor(); };
+
   const addTeam = () => {
     const name = newName.trim(); if (!name) return;
     update([...teams, {id:Date.now(),name,score:0,color:TEAM_COLORS[teams.length%TEAM_COLORS.length],image:""}]);
@@ -106,10 +120,7 @@ function App() {
     setAnimating(id); setTimeout(() => setAnimating(null), 400);
     update(teams.map(t => t.id===id ? {...t, score:Math.max(0, Math.round((t.score+delta)*10)/10)} : t));
   };
-  const setScore = (id, val) => {
-    // Zeige den Rohwert während der Eingabe
-    setScoreInputs(s => ({...s, [id]: val}));
-  };
+  const setScore = (id, val) => setScoreInputs(s => ({...s, [id]: val}));
   const commitScore = (id) => {
     const val = scoreInputs[id];
     if (val === undefined) return;
@@ -117,18 +128,25 @@ function App() {
     update(teams.map(t => t.id===id ? {...t, score: isNaN(n) ? 0 : Math.max(0, n)} : t));
     setScoreInputs(s => { const c = {...s}; delete c[id]; return c; });
   };
-  const saveEdit = (id) => {
+  const saveEditName = (id) => {
     if (editingName.trim()) update(teams.map(t => t.id===id ? {...t,name:editingName.trim()} : t));
     setEditingId(null);
   };
   const saveImgUrl = (id) => { update(teams.map(t => t.id===id ? {...t,image:editingImgUrl.trim()} : t)); setEditingImgId(null); };
-  const handleImgUpload = (id, file) => {
+  const handleTeamImg = (id, file) => {
     if (!file) return;
     const r = new FileReader();
     r.onload = (e) => update(teams.map(t => t.id===id ? {...t,image:e.target.result} : t));
     r.readAsDataURL(file);
   };
+  const handleHeaderImg = (file) => {
+    if (!file) return;
+    const r = new FileReader();
+    r.onload = (e) => setHeaderImg(e.target.result); // wird beim "Speichern" persistiert
+    r.readAsDataURL(file);
+  };
   const resetAll = () => { if(confirm("Alle Punkte auf 0?")) update(teams.map(t=>({...t,score:0}))); };
+
   const sorted = [...teams].sort((a,b) => b.score - a.score);
   const dot = fbStatus==="ok" ? {c:"#27ae60",l:"Verbunden"} : fbStatus==="error" ? {c:"#c0392b",l:"Fehler"} : {c:S.muted,l:"Verbinde…"};
 
@@ -152,45 +170,41 @@ function App() {
             <div style={{fontSize:12,color:S.muted,letterSpacing:2,textTransform:"uppercase",marginBottom:10}}>📝 Display-Überschrift</div>
             {editingTitle ? (
               <div style={{display:"flex",flexDirection:"column",gap:8}}>
-                <input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Titel (z. B. Adieu Quiztesse)"
+                <input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Titel"
                   style={{padding:"8px 12px",borderRadius:4,border:`1px solid ${S.gold}`,background:S.bg,color:S.cream,fontSize:16,fontFamily:S.font,fontWeight:700}}/>
                 <input value={subtitle} onChange={e=>setSubtitle(e.target.value)} placeholder="Untertitel (z. B. Vol. III)"
                   style={{padding:"8px 12px",borderRadius:4,border:`1px solid ${S.border}`,background:S.bg,color:S.muted,fontSize:14,fontFamily:S.font}}/>
-                {/* Header-Bild Upload */}
                 <div style={{marginTop:4}}>
                   <div style={{fontSize:11,color:S.muted,marginBottom:6,letterSpacing:1}}>HEADER-BILD</div>
                   <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
                     {headerImg && <img src={headerImg} alt="" style={{height:48,borderRadius:4,objectFit:"cover",border:`1px solid ${S.border}`}}/>}
                     <label style={{...tinyBtn(S.gold),cursor:"pointer",padding:"6px 14px"}}>
                       📁 Bild hochladen
-                      <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{
-                        const file = e.target.files[0]; if(!file) return;
-                        const r = new FileReader();
-                        r.onload = (ev) => updateHeaderImg(ev.target.result);
-                        r.readAsDataURL(file);
-                      }}/>
+                      <input type="file" accept="image/*" style={{display:"none"}} onChange={e=>handleHeaderImg(e.target.files[0])}/>
                     </label>
-                    <button onClick={()=>updateHeaderImg("")} style={tinyBtn("#c0392b")}>🗑 Entfernen</button>
+                    <button onClick={()=>setHeaderImg("")} style={tinyBtn("#c0392b")}>🗑 Entfernen</button>
                   </div>
                 </div>
                 <div style={{display:"flex",gap:8,marginTop:4}}>
-                  <button onClick={()=>{updateTitle(title,subtitle);setEditingTitle(false);}}
+                  <button onClick={saveTitleEditor}
                     style={{padding:"7px 18px",borderRadius:4,background:S.gold,color:S.bg,border:"none",fontWeight:700,cursor:"pointer",fontSize:13,fontFamily:S.font}}>✓ Speichern</button>
-                  <button onClick={()=>setEditingTitle(false)}
+                  <button onClick={()=>{ closeTitleEditor(); loadTeams(); }}
                     style={{padding:"7px 14px",borderRadius:4,background:"transparent",border:`1px solid ${S.border}`,color:S.muted,cursor:"pointer",fontSize:13,fontFamily:S.font}}>Abbrechen</button>
                 </div>
               </div>
             ) : (
-              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between"}}>
+              <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12}}>
                 <div>
                   <span style={{color:S.gold,fontWeight:700,fontSize:16}}>{title}</span>
                   <span style={{color:S.muted,fontSize:13,marginLeft:8}}>— {subtitle} —</span>
                 </div>
-                <button onClick={()=>setEditingTitle(true)}
-                  style={{fontSize:12,background:"transparent",border:`1px solid ${S.border}`,color:S.muted,borderRadius:4,padding:"4px 12px",cursor:"pointer",fontFamily:S.font}}>✏️ Bearbeiten</button>
+                <button onClick={openTitleEditor}
+                  style={{fontSize:12,background:"transparent",border:`1px solid ${S.border}`,color:S.muted,borderRadius:4,padding:"4px 12px",cursor:"pointer",fontFamily:S.font,whiteSpace:"nowrap"}}>✏️ Bearbeiten</button>
               </div>
             )}
           </div>
+
+          {/* Team hinzufügen */}
           <div style={{display:"flex",gap:8,marginBottom:24}}>
             <input value={newName} onChange={e=>setNewName(e.target.value)} onKeyDown={e=>e.key==="Enter"&&addTeam()} placeholder="Team-Name eingeben…"
               style={{flex:1,padding:"10px 14px",borderRadius:4,border:`1px solid ${S.border}`,background:S.surface,color:S.cream,fontSize:15,fontFamily:S.font}}/>
@@ -207,7 +221,7 @@ function App() {
                 </div>
                 {editingId===t.id ? (
                   <input autoFocus value={editingName} onChange={e=>setEditingName(e.target.value)}
-                    onBlur={()=>saveEdit(t.id)} onKeyDown={e=>{if(e.key==="Enter")saveEdit(t.id);if(e.key==="Escape")setEditingId(null);}}
+                    onBlur={()=>saveEditName(t.id)} onKeyDown={e=>{if(e.key==="Enter")saveEditName(t.id);if(e.key==="Escape")setEditingId(null);}}
                     style={{flex:1,padding:"6px 10px",borderRadius:4,border:`1px solid ${t.color}`,background:S.bg,color:S.cream,fontSize:15,fontFamily:S.font}}/>
                 ) : (
                   <span onClick={()=>{setEditingId(t.id);setEditingName(t.name);}} style={{flex:1,fontWeight:600,fontSize:15,cursor:"pointer",color:t.color}}>{t.name}</span>
@@ -216,7 +230,7 @@ function App() {
                   <button onClick={()=>changeScore(t.id,-0.5)} style={adminBtn("#c0392b")}>−</button>
                   <input type="number" step="0.5"
                     value={scoreInputs[t.id] !== undefined ? scoreInputs[t.id] : t.score}
-                    onChange={e=>setScore(t.id, e.target.value)}
+                    onChange={e=>setScore(t.id,e.target.value)}
                     onBlur={()=>commitScore(t.id)}
                     onKeyDown={e=>e.key==="Enter"&&commitScore(t.id)}
                     style={{width:64,textAlign:"center",padding:"4px 6px",borderRadius:4,border:`1px solid ${S.border}`,background:S.bg,color:S.cream,fontSize:16,fontWeight:700,fontFamily:S.font}}/>
@@ -229,7 +243,7 @@ function App() {
                   <input value={editingImgUrl} onChange={e=>setEditingImgUrl(e.target.value)} placeholder="Bild-URL…"
                     style={{flex:1,minWidth:160,padding:"6px 10px",borderRadius:4,border:`1px solid ${S.border}`,background:S.bg,color:S.cream,fontSize:13,fontFamily:S.font}}/>
                   <button onClick={()=>saveImgUrl(t.id)} style={tinyBtn(S.gold)}>✓ URL</button>
-                  <label style={{...tinyBtn("#f59e0b"),cursor:"pointer"}}>📁 Upload<input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{handleImgUpload(t.id,e.target.files[0]);setEditingImgId(null);}}/></label>
+                  <label style={{...tinyBtn("#f59e0b"),cursor:"pointer"}}>📁 Upload<input type="file" accept="image/*" style={{display:"none"}} onChange={e=>{handleTeamImg(t.id,e.target.files[0]);setEditingImgId(null);}}/></label>
                   {t.image && <button onClick={()=>{update(teams.map(x=>x.id===t.id?{...x,image:""}:x));setEditingImgId(null);}} style={tinyBtn("#c0392b")}>🗑</button>}
                   <button onClick={()=>setEditingImgId(null)} style={tinyBtn(S.muted)}>Abbrechen</button>
                 </div>
@@ -248,7 +262,7 @@ function App() {
       ) : (
         <div style={{minHeight:"100vh",background:S.bg}}>
           <div style={{display:"flex",alignItems:"center",gap:24,padding:"16px 28px 8px"}}>
-            <img src={headerImg} alt="" style={{height:72,width:"auto",borderRadius:6,objectFit:"cover",opacity:0.9,flexShrink:0}} onError={e=>e.target.style.display="none"}/>
+            {headerImg && <img src={headerImg} alt="" style={{height:72,width:"auto",borderRadius:6,objectFit:"cover",opacity:0.9,flexShrink:0}} onError={e=>e.target.style.display="none"}/>}
             <div>
               <div style={{fontSize:10,color:S.muted,letterSpacing:5,textTransform:"uppercase"}}>Punktestand</div>
               <div style={{fontSize:28,fontWeight:700,color:S.gold,letterSpacing:2,lineHeight:1.2,textShadow:`0 0 30px ${S.gold}55`}}>
