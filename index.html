@@ -59,6 +59,8 @@ function App() {
   const [subtitle, setSubtitle] = useState("Vol. III");
   const [headerImg, setHeaderImg] = useState(EVENT_IMG);
   const [editingTitle, setEditingTitle] = useState(false);
+  const editingTitleRef = useRef(false);
+  const setEditingTitleBoth = (val) => { editingTitleRef.current = val; setEditingTitle(val); };
 
   const loadTeams = useCallback(async () => {
     try {
@@ -68,9 +70,9 @@ function App() {
       if (data && typeof data === "object" && !Array.isArray(data)) {
         if (Array.isArray(data.teams)) { setTeams(data.teams); setFbStatus("ok"); }
         else { setTeams([]); setFbStatus("ok"); }
-        if (data.title && !editingTitle) setTitle(data.title);
-        if (data.subtitle && !editingTitle) setSubtitle(data.subtitle);
-        if (data.headerImg && !editingTitle) setHeaderImg(data.headerImg);
+        if (data.title && !editingTitleRef.current) setTitle(data.title);
+        if (data.subtitle && !editingTitleRef.current) setSubtitle(data.subtitle);
+        if (data.headerImg && !editingTitleRef.current) setHeaderImg(data.headerImg);
       } else if (Array.isArray(data)) { setTeams(data); setFbStatus("ok"); }
       else if (data === null) { setTeams([]); setFbStatus("ok"); }
     } catch { setFbStatus("error"); }
