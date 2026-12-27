@@ -80,6 +80,11 @@ class Host {
     this.r.put("/acts", null); this.seen.clear(); this.r.put("/bets/" + s.r, null); this.push();
     for (const [id, p] of Object.entries(this.players())) if (p.bot) setTimeout(() => this.s.ph === "bet" && this.r.put(`/bets/${s.r}/${id}`, { h: ri(0, 4), a: Math.min(s.coins[id], pick([10, 20, 30, 50])) }), rnd(1500, 6000));
   }
+  late() { // Nachzügler dürfen noch mitwetten
+    const s = this.s, n = Object.keys(this.players()).filter(i => s.coins[i] == null); if (!n.length) return;
+    for (const id of n) { s.coins[id] = START; s.it[id] = shuffle(Object.keys(ITEMS)).slice(0, 2); }
+    this.end = Math.max(this.end, performance.now() + 15000); s.dur = Math.ceil((this.end - performance.now()) / 1000); this.push();
+  }
   bets() { return this.r.tree?.bets?.[this.s.r] || {}; }
   start() {
     const s = this.s; s.bet = {}; for (const [id, b] of Object.entries(this.bets())) { const a = Math.floor(clamp(+b.a || 0, 0, s.coins[id] || 0)); if (a >= 1 && s.hs[b.h]) { s.bet[id] = { h: b.h, a }; s.coins[id] -= a; } }
@@ -104,7 +109,7 @@ class Host {
   }
   tick() {
     const n = performance.now(), dt = Math.min(.3, (n - this.last) / 1000); this.last = n; const s = this.s;
-    if (s.ph === "bet") { const ids = Object.keys(this.players()).filter(i => s.coins[i] != null), b = this.bets(); if (n > this.end || (ids.every(i => b[i]))) this.start(); return; }
+    if (s.ph === "bet") { this.late(); const ids = Object.keys(this.players()).filter(i => s.coins[i] != null), b = this.bets(); if (n > this.end || (ids.every(i => b[i]))) this.start(); return; }
     if (s.ph !== "race") return;
     if (this.go > 0) { this.go -= dt; if (this.go <= 0) this.say("Und los!"); }
     else {
@@ -157,7 +162,7 @@ export function mount(root, { code, host, local, me, roster = [], onResult, onEx
     if (!s) { if (view !== "none") { view = "none"; msg("Raum nicht gefunden", "Stimmt der Code? Der Gastgeber muss das Rennen geöffnet haben."); } return; }
     if (s.ph === "closed") { view = "closed"; return msg("Das Rennen ist vorbei", "Der Gastgeber hat den Raum geschlossen."); }
     if (!Pn(myPid)) { if (view !== "join") { view = "join"; join(); } return; }
-    const v = s.ph + s.r; if (s.ph === "lobby") { view = v; return lobby(); }
+    const v = s.ph + s.r + (s.coins?.[myPid] == null ? "x" : ""); if (s.ph === "lobby") { view = v; return lobby(); }
     if (s.ph === "bet") { if (view !== v) { view = v; betLocal = room.tree?.bets?.[s.r]?.[myPid] || null; betting(); } return updBet(); }
     if (s.ph === "race") { if (view !== v) { view = v; race(); } return updRace(); }
     if (s.ph === "res" && view !== v) { view = v; result(); }
@@ -175,7 +180,7 @@ export function mount(root, { code, host, local, me, roster = [], onResult, onEx
   let bl, bs, bb, t0;
   function betting() {
     const s = S(), my = s.coins[myPid] ?? 0; let sel = null, amt = Math.min(20, my); t0 = performance.now(); unlockAudio(); sfx.fanfare();
-    if (s.coins[myPid] == null) return msg("Du bist beim nächsten Spiel dabei", "Dieses läuft gerade schon.");
+    if (s.coins[myPid] == null) return msg("Du bist gleich dabei", "Einen Moment noch.");
     const out = h("div", { class: "disp", style: { fontSize: "38px", textAlign: "center" } }), btn = h("button", { class: "btn", disabled: true, onclick: () => { betLocal = { h: sel, a: amt }; room.put(`/bets/${s.r}/${myPid}`, betLocal); sfx.coin(); betting2(); } }, "Pferd wählen"), rows = s.hs.map((q, i) => h("button", { class: "hr", onclick: () => { sel = i; rows.forEach((r, k) => r.classList.toggle("on", k === i)); sfx.tap(); upd(); } }, icon(q), h("span", { class: "nm grow", style: { fontWeight: 800, color: q.c } }, q.n), h("span", { class: "q" }, "×" + String(q.q).replace(".", ","))));
     const upd = () => { out.textContent = amt + " 🪙"; if (sel !== null) { btn.disabled = false; btn.textContent = `Setzen: ${amt} bringt ${Math.floor(amt * s.hs[sel].q)}`; } }, set = v => () => { amt = clamp(v(), 1, my); sfx.tap(); upd(); };
     bl = h("span", { class: "disp", style: { fontSize: "26px", color: "#ffc531" } }); bs = h("p", { class: "mut ctr sm" });
