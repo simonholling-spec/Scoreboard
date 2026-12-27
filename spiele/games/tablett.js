@@ -28,7 +28,7 @@ export async function play(ctx) {
     g.fillStyle = "#3a2a20"; g.beginPath(); g.arc(C.x, C.y, C.r, 0, 7); g.fill(); g.strokeStyle = "#c9b48a"; g.lineWidth = 9; g.stroke(); g.strokeStyle = "rgba(255,244,220,.12)"; g.lineWidth = 2; for (const q of [.3, .6]) { g.beginPath(); g.arc(C.x, C.y, C.r * q, 0, 7); g.stroke(); }
     if (coin) { g.font = "30px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("🪙", coin.x, coin.y + Math.sin(t / 200) * 3); }
     for (const b of gl) { g.fillStyle = "rgba(0,0,0,.35)"; g.beginPath(); g.arc(b.x + 4, b.y + 6, b.r, 0, 7); g.fill(); g.fillStyle = "#ffb52b"; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.fill(); g.fillStyle = "#fffaf0"; g.beginPath(); g.arc(b.x - tilt.x * 14, b.y - tilt.y * 14, b.r - 5, 0, 7); g.fill(); g.strokeStyle = "rgba(255,255,255,.7)"; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y, b.r, 0, 7); g.stroke(); }
-    g.textBaseline = "alphabetic"; g.textAlign = "center"; g.fillStyle = "#1c1511"; g.font = "30px Lilita"; g.fillText(phase, 200, Math.max(40, C.y - C.r - 26)); if (run) { g.font = "46px Lilita"; g.fillText(Math.ceil(left), 200, Math.min(H - 14, C.y + C.r + 52)); }
+    g.textBaseline = "alphabetic"; g.textAlign = "center"; g.fillStyle = "#1c1511"; g.font = `${phase.length > 26 ? 21 : 30}px Lilita`; g.fillText(phase, 200, Math.max(40, C.y - C.r - 26)); if (run) { g.font = "46px Lilita"; g.fillText(Math.ceil(left), 200, Math.min(H - 14, C.y + C.r + 52)); }
   });
   while (alive().length > 1) {
     show(cur); gl = []; put(); coin = null; spilled = false; run = false; grip = 520; phase = "";
@@ -38,7 +38,7 @@ export async function play(ctx) {
       phase = cur.name; if (!coin) newCoin(); show(cur); left = Math.max(3, 5 - turns * .15);
       const tickDown = async () => { while (left > 0 && !spilled) { await ctx.wait(100); left -= .1; } };
       await tickDown(); if (spilled) break;
-      const al = alive(), nx = al[(al.indexOf(cur) + 1) % al.length]; phase = `Rüber zu ${nx.name}!`; sfx.good(); left = 3; await tickDown(); if (spilled) break;
+      const al = alive(), nx = al[(al.indexOf(cur) + 1) % al.length]; phase = `Rüber zu ${nx.name}! ${cur.name} haftet noch`; sfx.good(); left = 3; await tickDown(); if (spilled) break;
       cur = nx; sfx.tap(); turns++; grip += 45; if (turns % 3 === 0 && gl.length < 4) put();
     }
     const s = st.get(cur); s.l--; const loser = cur; sfx.bad(); show(cur); if (!s.l) out.unshift([cur.id]);

@@ -41,3 +41,21 @@ export async function play(ctx) {
   }
   return { ranking: rankBy(ps, p => pts[p.id]), detail: Object.fromEntries(ps.map(p => [p.id, pts[p.id] + " Punkte"])) };
 }
+
+// Eigene Handys: statt den Finger zu halten, tippt man zum Sichern.
+export async function script(T) {
+  const ps = T.ps, R = 5, pts = new Map(ps.map(p => [p, 0])), show = st => T.score(p => ({ v: pts.get(p), on: st?.get(p) === "in" }));
+  for (let r = 1; r <= R; r++) {
+    const x = r === R ? 2 : 1, st = new Map(ps.map(p => [p, "in"])), hold = () => ps.filter(p => st.get(p) === "in"); let pot = 0, n = 0, d = "🎲"; show(st); await T.say({ big: "🎲", title: x === 2 ? "Finale: alles doppelt!" : `Runde ${r} von ${R}`, text: "Der erste Wurf ist sicher." }, 1700);
+    const draw = (text, s) => T.scene({ dice: [{ k: "", v: d }], title: `Pott: ${pot * x}`, text, sfx: s });
+    const roll = () => { n++; d = n === 1 ? ri(2, 6) : ri(1, 6); if (d === 1) return false; pot += d; if (n % 4 === 0) pot *= 2; return true; }; roll(); draw("Wer sichert, ist raus aus der Runde.", "tap");
+    T.all(ps, p => ({ keep: true, secs: 90, auto: 0, bot: () => 1, slow: true, opts: [{ t: "SICHERN", s: "Pott nehmen und aussteigen", v: 1 }] }), (p, v) => { if (v === undefined || st.get(p) !== "in") return; const w = (pot + (hold().length === 1 && ps.length > 1 ? 5 : 0)) * x; st.set(p, "safe"); pts.set(p, pts.get(p) + w); show(st); draw(`${p.name} sichert ${w}`, "coin"); });
+    while (hold().length) {
+      await T.wait(Math.max(1500, 2700 - n * 130)); if (!hold().length) break;
+      if (!roll()) { const l = hold(); for (const p of l) { st.set(p, "rip"); pts.set(p, pts.get(p) - 10 * x); } T.cancel(); show(st); await T.say({ big: "💀", title: `Erwischt! −${10 * x}`, text: `Zu gierig: ${l.map(p => p.name).join(", ")}`, sfx: "boom" }, 2600); break; }
+      draw((n + 1) % 4 === 0 ? "Der nächste Wurf verdoppelt den Pott!" : n % 4 === 0 ? "Verdoppelt!" : "Weiter zocken oder sichern?", n % 4 === 0 ? "good" : "tap");
+    }
+    T.cancel(); await T.wait(900);
+  }
+  return { ranking: rankBy(ps, p => pts.get(p)), detail: Object.fromEntries(ps.map(p => [p.id, pts.get(p) + " Punkte"])) };
+}

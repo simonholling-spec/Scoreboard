@@ -1,4 +1,4 @@
-import { h, sfx, ri, rankBy } from "../core.js";
+import { h, sfx, ri, pick, rankBy } from "../core.js";
 export async function play(ctx) {
   const ps = ctx.players, b = new Map(ps.map(p => [p, { o: Array(5).fill(0), v: Array(5).fill(0), x: 0 }]));
   const fits = (p, r, i, n) => { const a = b.get(p)[r], other = b.get(p)[r === "o" ? "v" : "o"]; return !a[i] && other[i] !== n && a.every((q, j) => !q || (j < i ? q < n : q > n)); };
@@ -30,3 +30,21 @@ export async function play(ctx) {
   rows = ""; boards(); await ctx.toast("Schluss!", "gold", 1500);
   return { ranking: rankBy(ps, pts), detail: Object.fromEntries(ps.map(p => [p.id, pts(p) + " Punkte"])) };
 }
+
+// Eigene Handys: jeder sieht seine Reihen groß, die der anderen klein.
+const FIT = (b, r, i, n) => { const a = b[r], o = b[r === "o" ? "v" : "o"]; return !a[i] && o[i] !== n && a.every((q, j) => !q || (j < i ? q < n : q > n)); };
+export const boards = { rows: (b, { P, me, cells, tap }) => h("div", { class: "rws" }, Object.keys(b.b).sort((x, y) => (y === me) - (x === me)).map(id => { const q = b.b[id], mine = id === me; return h("div", { class: "bd", style: { "--c": P(id)?.color, "--rh": mine ? "46px" : "24px" } }, h("header", null, h("span", null, `${P(id)?.emoji} ${mine ? "Du" : P(id)?.name}${id === b.cur ? (mine ? " würfelst" : " würfelt") : ""}`), h("span", null, `${q.p} Pkt ${"✖".repeat(q.x || 0)}`)), ["o", "v"].map(r => h("div", { class: "r" }, Object.values(q[r]).map((n, i) => { const can = mine && cells?.has(r + i); return h("button", { class: `${r} ${n ? "f" : ""} ${can ? "can" : ""} ${i === 2 ? "gs" : ""}`, onclick: () => can && tap(r + i) }, n || ""); })))); })) };
+export async function script(T) {
+  const ps = T.ps, b = new Map(ps.map(p => [p, { o: Array(5).fill(0), v: Array(5).fill(0), x: 0 }])), full = a => a.every(Boolean), pts = p => { const q = b.get(p); let s = -5 * q.x; for (const r of ["o", "v"]) s += full(q[r]) ? q[r][4] : q[r].filter(Boolean).length; return s + (q.o[2] && q.v[2] ? 6 : 0); };
+  let cur, end = false; const sc = x => { T.score(p => ({ v: pts(p), on: p === cur })); T.scene({ ...x, board: { t: "rows", cur: cur.id, b: Object.fromEntries(ps.map(p => [p.id, { ...structuredClone(b.get(p)), p: pts(p) }])) } }); }, cellsOf = (p, c, n) => [...c].flatMap(r => [0, 1, 2, 3, 4].filter(i => FIT(b.get(p), r, i, n)).map(i => r + i));
+  for (let i = 0; !end; i++) {
+    cur = ps[i % ps.length]; sc({ title: `${cur.name} ist dran` }); const c = await T.ask(cur, { title: "Welche Würfel?", opts: [{ t: "1 Orange", v: "o", c: "#ff9a3b" }, { t: "1 Lila", v: "v", c: "#b99bff" }, { t: "2, beide Farben", v: "ov" }] });
+    let val, ds; const roll = async () => { ds = [...c].map(k => ({ k, v: ri(1, 6) })); val = ds.reduce((a, q) => a + q.v, 0); sc({ dice: ds.map(d => ({ ...d, v: "?" })), title: "Würfelt …", sfx: "tap" }); await T.wait(700); sc({ dice: ds, sum: val, sfx: "tap" }); }; await roll();
+    if (await T.ask(cur, { auto: false, bot: () => !cellsOf(cur, c, val).length, opts: [{ t: `Die ${val} nehmen`, v: false }, { t: "Neu würfeln", s: "Risiko: passt er dir nicht, −5", v: true, cls: "red" }] })) await roll();
+    const who = ps.filter(p => cellsOf(p, c, val).length); sc({ dice: ds, sum: val, text: who.length ? `Alle dürfen eintragen, nur ${cur.name} muss.` : "Passt bei keinem." }); let wrote = false;
+    await T.all(who, p => { const cells = cellsOf(p, c, val); return { cells, w: "pass", auto: "x", bot: () => pick(cells) }; }, (p, v) => { if (typeof v !== "string" || !cellsOf(p, c, val).includes(v)) return; b.get(p)[v[0]][+v[1]] = val; if (p === cur) wrote = true; sc({ dice: ds, sum: val, text: "Eintragen oder passen." }); });
+    if (!who.length) await T.wait(1200); if (!wrote) { b.get(cur).x++; sc({ title: `Fehlwurf ${cur.name}: −5`, sfx: "bad" }); await T.wait(1500); } end = ps.some(p => full(b.get(p).o) || full(b.get(p).v) || b.get(p).x >= 3);
+  }
+  sc({ title: "Schluss!" }); await T.wait(2500); return { ranking: rankBy(ps, pts), detail: Object.fromEntries(ps.map(p => [p.id, pts(p) + " Punkte"])) };
+}
+export const widgets = { pass: (q, done) => h("button", { class: "btn sec", onclick: () => done("x") }, "Passen") };

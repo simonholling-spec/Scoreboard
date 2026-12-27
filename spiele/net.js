@@ -1,10 +1,10 @@
 // Gemeinsame Technik für Spiele am eigenen Handy: Raum, Lobby, Beitritt. Der Gastgeber rechnet, alle anderen sehen live zu.
-import { h, pick, clamp, uid, COLORS, EMOJIS, unlockAudio, keepAwake, organ } from "./core.js";
+import { h, sfx, fmt, stakePicker, pick, clamp, uid, COLORS, EMOJIS, unlockAudio, keepAwake, organ } from "./core.js";
 import { FIREBASE_URL } from "./config.js";
 export const online = () => !!FIREBASE_URL;
 
 // ---------- Verbindung ----------
-const setP = (tree, path, val) => { const k = path.split("/").filter(Boolean); if (!k.length) return val; tree = tree && typeof tree === "object" ? tree : {}; let t = tree; for (const q of k.slice(0, -1)) t = (t[q] && typeof t[q] === "object") ? t[q] : (t[q] = {}); val === null ? delete t[k.at(-1)] : t[k.at(-1)] = val; return tree; };
+export const setP = (tree, path, val) => { const k = path.split("/").filter(Boolean); if (!k.length) return val; tree = tree && typeof tree === "object" ? tree : {}; let t = tree; for (const q of k.slice(0, -1)) t = (t[q] && typeof t[q] === "object") ? t[q] : (t[q] = {}); val === null ? delete t[k.at(-1)] : t[k.at(-1)] = val; return tree; };
 export class Room {
   constructor(code, host, local) { Object.assign(this, { code, host, local, tree: null, subs: [], q: Promise.resolve(), ok: true }); this.base = `${FIREBASE_URL.replace(/\/+$/, "")}/rennen/${code}`; }
   emit(path) { this.subs.forEach(f => f(path)); }
@@ -47,23 +47,25 @@ export class BaseHost {
 // Rangfolge aus Punkten: [[id, id], [id]]
 export const groups = pts => [...new Set(Object.values(pts))].sort((a, b) => b - a).map(v => Object.keys(pts).filter(k => pts[k] === v));
 
+// Tischspiele werden über tisch.js angezeigt, die drei Livespiele bringen ihre Anzeige selbst mit
+const TABLE = ["koffer", "kurz", "teufel", "schulden", "stopp", "finger", "bombe", "reihen", "eis"];
 const LOAD = { rennen: () => import("./games/rennen.js"), derby: () => import("./games/derby.js"), absturz: () => import("./games/absturz.js") };
-export function mount(root, { gid, code, host, local, me, roster = [], onResult, onExit }) {
-  const isHost = !!host, room = new Room(code, isHost, local); let H = null, M = null, V = null, dead = false, view = "", myPid = null;
+export function mount(root, { gid, code, host, local, me, crew, meta, chips, onResult, onExit }) {
+  const isHost = !!host, room = new Room(code, isHost, local); let H = null, M = null, V = null, dead = false, view = "", myPid = null, seenBk = null, bkT, asked = false;
   const scr = h("div", { class: "screen" }), quit = () => { if (!confirm(isHost ? "Spiel für alle beenden?" : "Spiel verlassen?")) return; stop(); onExit(); };
-  const stop = () => { if (dead) return; dead = true; organ(false); V?.stop?.(); H?.stop(); if (isHost && !local) room.put("", { s: { ph: "closed" } }).finally(() => room.close()); else room.close(); keepAwake(false); document.removeEventListener("visibilitychange", vis); };
+  const stop = () => { if (dead) return; dead = true; organ(false); V?.stop?.(); H?.stop(); if (isHost && !local) room.put("", { s: { ph: "closed" } }).finally(() => room.close()); else room.close(); keepAwake(false); clearTimeout(bkT); document.removeEventListener("visibilitychange", vis); };
   const vis = () => { if (!document.hidden) keepAwake(true); }; document.addEventListener("visibilitychange", vis);
   root.replaceChildren(scr); keepAwake(true);
   const S = () => room.tree?.s, ps = () => Object.entries({ ...(S()?.ph !== "lobby" && S()?.P), ...room.tree?.players }), Pn = id => room.tree?.players?.[id] || S()?.P?.[id];
-  const bar = (t, r) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Verlassen", onclick: quit }, "✕"), h("h2", null, t), r);
+  const bar = (t, r) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Verlassen", onclick: quit }, "✕"), h("h2", null, t), r, !local && me && chips?.(me.id) != null && h("span", { class: "pill" }, `${fmt(chips(me.id))} 🪙`));
   const msg = (t, sub) => scr.replaceChildren(bar(M?.title || "Kurze Runde"), h("div", { class: "mid" }, h("h2", { style: { fontSize: "30px" } }, t), sub && h("p", { class: "mut" }, sub)));
   msg("Verbinde …");
-  const key = "kr-pid-" + code; try { myPid = sessionStorage.getItem(key); } catch {}
+  const key = "kr-pid-" + code; if (me) myPid = me.id; else try { myPid = sessionStorage.getItem(key); } catch {}
   room.open().then(async () => {
     if (dead) return;
     if (!isHost) gid = room.tree?.g;
-    if (LOAD[gid]) M = await LOAD[gid](); if (dead) return;
-    if (isHost) { room.tree = { players: {} }; H = new M.Host(room, onResult); myPid = me.id; await room.put("", { g: gid, players: { [me.id]: { name: me.name, emoji: me.emoji, color: me.color, acc: me.id } }, roster: roster.length ? roster : null, s: H.s, t: Date.now() }); if (local) { H.addBot(); H.addBot(); H.addBot(); } }
+    if (LOAD[gid]) M = await LOAD[gid](); else if (TABLE.includes(gid)) { const [mod, t] = await Promise.all([import(`./games/${gid}.js`), import("./tisch.js")]), g = meta(gid); M = { title: g.n, rules: [...g.how, g.risk], Host: t.tableHost(mod.script), view: t.tableView(mod, g.n) }; } if (dead) return;
+    if (isHost) { room.tree = { players: {} }; H = new M.Host(room, (ranks, players) => { const b = onResult(ranks, players); if (b) room.put("/bk", { n: uid(), ...b }); }); myPid = me.id; await room.put("", { g: gid, players: { [me.id]: { name: me.name, emoji: me.emoji, color: me.color, acc: me.id, stake: 10 } }, c: crew || null, s: H.s, t: Date.now() }); if (local) { H.addBot(); H.addBot(); H.addBot(); } }
     if (M) { scr.classList.add("g-" + gid); V = M.view({ room, scr, bar, msg, S, ps, Pn, isHost, local, H, me: () => myPid, dead: () => dead }); }
     room.subs.push(p => { if (!dead && !p.startsWith("/live")) render(); }); render();
   }).catch(e => { console.error(e); if (!dead) msg("Klappt nicht", e.message); });
@@ -80,19 +82,25 @@ export function mount(root, { gid, code, host, local, me, roster = [], onResult,
     const s = S(); if (dead) return;
     if (!s || !M) { if (view !== "none") { view = "none"; msg(s?.ph === "closed" ? "Schon vorbei" : "Raum nicht gefunden", s?.ph === "closed" ? "Der Gastgeber hat den Raum geschlossen." : "Stimmt der Code? Der Gastgeber muss das Spiel geöffnet haben."); } return; }
     if (s.ph === "closed") { if (view !== "closed") { view = "closed"; organ(false); V.stop?.(); msg("Das Spiel ist vorbei", "Der Gastgeber hat den Raum geschlossen."); } return; }
-    if (!room.tree.players?.[myPid]) { if (view !== "join") { view = "join"; join(); } return; }
+    if (!room.tree.players?.[myPid]) {
+      if (view === "join") return; view = "join"; if (!me) return join(); const go = () => { unlockAudio(); myPid = me.id; room.put("/players/" + me.id, { name: me.name, emoji: me.emoji, color: me.color, acc: me.id, stake: 10 }); };
+      if (!asked && ps().length < 8) { asked = true; return go(); } return scr.replaceChildren(bar(M.title), h("div", { class: "mid" }, h("h2", null, "Du sitzt nicht mehr am Tisch"), h("button", { class: "btn", onclick: go }, "Wieder dazusetzen")));
+    }
+    const bk = room.tree.bk; if (bk && bk.n !== seenBk) { seenBk = bk.n; const d = bk.d?.[myPid] || 0; if (view === "game" && d) bkT = setTimeout(() => { if (dead) return; const t = h("div", { class: "chipbar " + (d > 0 ? "up" : "") }, `${d > 0 ? "+" : "−"}${Math.abs(d)} Chips`, h("small", null, `Dein Stand: ${fmt(chips(myPid) ?? 0)}`)); root.append(t); d > 0 ? sfx.coin() : 0; setTimeout(() => t.remove(), 4500); }, 900); }
     if (s.ph === "lobby") { view = "lobby"; return lobby(); }
     view = "game"; V.render(s);
   }
+  const stake = p => Math.min(p.stake ?? 10, chips?.(p.acc) ?? 0);
   function lobby() {
-    const n = ps(), url = location.href.split(/[?#]/)[0] + "?r=" + code;
+    const lim = { min: 2, max: 8, ...meta?.(gid)?.lim }, n = ps(), crewed = !local && !!room.tree.c, hum = n.map(([, p]) => p).filter(p => !p.bot), duel = crewed && hum.length === 2, uneven = duel && stake(hum[0]) !== stake(hum[1]), url = location.href.split(/[?#]/)[0] + "?r=" + code;
     const qrBox = h("div", { class: "qr" }); if (!local) import("../vendor/qrcode.js").then(({ default: q }) => { const c = q(0, "M"); c.addData(url); c.make(); qrBox.innerHTML = c.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); });
     scr.replaceChildren(bar(M.title), h("div", { class: "scroll", style: { alignItems: "center" } },
-      !local && [h("div", { class: "code" }, code), qrBox, isHost && h("button", { class: "btn pap", onclick: async e => { const b = e.currentTarget; try { if (navigator.share) await navigator.share({ title: M.title, text: "Steig ein, gleich geht's los:", url }); else { await navigator.clipboard.writeText(url); b.textContent = "Link kopiert"; } } catch (x) { if (x.name !== "AbortError") prompt("Link kopieren:", url); } } }, "Link teilen")],
       local && h("p", { class: "ctr" }, "Probelauf gegen Bots auf diesem Handy."),
+      h("div", { class: "list", style: { width: "100%" } }, n.map(([id, p]) => h("div", { class: "pl" }, h("span", { class: "av", style: { background: p.color } }, p.emoji), h("span", { class: "grow" }, h("div", { class: "nm" }, p.name), crewed && !p.bot && chips(p.acc) != null && h("div", { class: "sm mut" }, `${chips(p.acc)} Chips`)), crewed && !p.bot && (id === myPid ? h("button", { class: "stake", "aria-label": "Dein Einsatz", onclick: () => stakePicker(root, { title: "Dein Einsatz", max: duel ? Math.min(...hum.map(q => chips(q.acc) ?? 0)) : chips(p.acc), now: stake(p), note: duel ? "Eins gegen eins: Beide setzen gleich viel." : null, done: v => room.put(`/players/${myPid}/stake`, v) }) }, `${stake(p)} 🪙`) : h("b", { class: "sm" }, `${stake(p)} 🪙`)), isHost && id !== myPid && h("button", { class: "ib", "aria-label": p.name + " entfernen", onclick: () => room.put("/players/" + id, null) }, "✕")))),
+      crewed && h("p", { class: "mut sm ctr" }, duel ? "Eins gegen eins: Beide müssen gleich viel setzen. Tipp auf deinen Einsatz." : "Jeder setzt, was er will. Tipp auf deinen Einsatz."),
+      isHost ? h("div", { class: "row", style: { width: "100%" } }, n.length < lim.max && h("button", { class: "btn sec", onclick: () => H.addBot() }, "+ Bot"), h("button", { class: "btn", disabled: uneven || n.length < lim.min || n.length > lim.max, onclick: () => { unlockAudio(); H.begin(); } }, n.length < lim.min ? (lim.min > 2 ? `Ab ${lim.min} Spielern` : "Warte auf Mitspieler") : n.length > lim.max ? `Höchstens ${lim.max} Spieler` : uneven ? "Einsätze angleichen" : "Starten")) : h("p", { class: "mut" }, "Gleich geht's los. Der Gastgeber startet."),
       h("div", { class: "how", style: { width: "100%" } }, M.rules.map((t, i) => h("div", null, h("b", null, i + 1), h("span", null, t)))),
-      h("div", { class: "list", style: { width: "100%" } }, n.map(([id, p]) => h("div", { class: "pl" }, h("span", { class: "av", style: { background: p.color } }, p.emoji), h("span", { class: "nm grow" }, p.name), isHost && id !== myPid && h("button", { class: "ib", "aria-label": p.name + " entfernen", onclick: () => room.put("/players/" + id, null) }, "✕")))),
-      isHost ? h("div", { class: "row", style: { width: "100%" } }, n.length < 8 && h("button", { class: "btn sec", onclick: () => H.addBot() }, "+ Bot"), h("button", { class: "btn", disabled: n.length < 2, onclick: () => { unlockAudio(); H.begin(); } }, n.length < 2 ? "Warte auf Mitspieler" : "Starten")) : h("p", { class: "mut" }, "Gleich geht's los. Der Gastgeber startet.")));
+      !local && [h("div", { class: "code" }, code), qrBox, isHost && h("button", { class: "btn pap", onclick: async e => { const b = e.currentTarget; try { if (navigator.share) await navigator.share({ title: M.title, text: "Steig ein, gleich geht's los:", url }); else { await navigator.clipboard.writeText(url); b.textContent = "Link kopiert"; } } catch (x) { if (x.name !== "AbortError") prompt("Link kopieren:", url); } } }, "Link teilen")]));
   }
   return { stop };
 }

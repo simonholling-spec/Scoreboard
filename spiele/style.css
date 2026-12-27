@@ -142,3 +142,21 @@ h1,h2,h3,.disp{font-family:Lilita,Figtree,sans-serif;font-weight:400;line-height
 .ov.devil{background:radial-gradient(circle at 50% 30%,#7a1020,#26060c)}
 .ov.tight{gap:10px;padding:14px 24px}.ov.tight .btn{padding:11px 16px}
 @media (prefers-reduced-motion:reduce){.shock{animation:none}}
+/* Tischspiele */
+.tisch{overflow-y:auto;touch-action:manipulation;align-items:center;justify-content:center;gap:14px;padding:8px 16px 16px}
+.tisch>*{width:100%;max-width:380px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.ta .big,.tb .big{font-size:88px;line-height:1}.ta.cp .big{font-size:52px}.ta h2,.tb h2{font-size:32px;text-wrap:balance}.ta.cp h2{font-size:25px}.ta p,.tb p{font-size:17px;font-weight:600;text-wrap:balance}.ta.cp p{font-size:15px}
+.tb .btn{width:100%}.tb .tk .btn{width:auto}.col{width:100%;display:flex;flex-direction:column;align-items:center;gap:12px}.who{background:var(--bg2);padding:5px 14px 5px 6px;border-radius:30px}
+.tisch.sc-devil{background:radial-gradient(circle at 50% 30%,#7a1020,#26060c)}.tisch.sc-shock .ta{animation:shk .08s 8 alternate}
+.wob{animation:wob .5s infinite alternate}@keyframes wob{from{transform:scale(1) rotate(-6deg)}to{transform:scale(1.14) rotate(6deg)}}
+.meter{position:relative;width:100%;height:64px;border-radius:14px;margin:10px 0}.needle{position:absolute;top:-10px;bottom:-10px;width:8px;margin-left:-4px;background:var(--paper);border-radius:4px;box-shadow:0 0 0 3px var(--ink)}
+.clock{width:100%;min-height:360px;border-radius:26px;background:var(--bg2);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;touch-action:none}.clock.all{background:#a52b11}
+.rws{width:100%;display:flex;flex-direction:column;gap:7px;text-align:left}
+.chipbar{position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--paper);font:400 26px/1.1 Lilita;padding:14px 26px;border-radius:20px;z-index:40;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;width:max-content;max-width:90%}.chipbar.up{background:var(--sun);color:var(--ink)}.chipbar small{display:block;font:600 13px Figtree}
+/* Runde */
+.banner{display:flex;align-items:center;gap:12px;border-radius:18px;padding:12px 14px;background:var(--mint);color:var(--ink);text-align:left;width:100%;font-weight:700}.banner b{font:400 21px/1.1 Lilita;display:block}
+.banner.new{background:var(--paper)}.crew .av{position:relative}.crew .av.on:after,.pl .av.on:after{content:"";position:absolute;right:-3px;bottom:-1px;width:14px;height:14px;border-radius:50%;background:#3ddc6f;border:3px solid var(--bg)}.pl .av{position:relative}
+@media (prefers-reduced-motion:reduce){.wob,.tisch.sc-shock .ta{animation:none}}
+/* Bank */
+.pill{background:var(--ink);color:var(--sun);font:400 15px/1 Lilita;padding:9px 11px;border-radius:18px;white-space:nowrap;flex:none}
+.crew button .chp{font:400 14px/1.1 Lilita;color:var(--sun)}.crew button span:nth-child(2){max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

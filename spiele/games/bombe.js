@@ -63,3 +63,27 @@ export async function play(ctx) {
   }
   const w = alive()[0]; return { ranking: [[w.id], ...out], detail: { [w.id]: "überlebt" } };
 }
+
+// Eigene Handys: die Bombe springt von Handy zu Handy, du suchst dir das Opfer aus.
+export const widgets = { task: (q, done) => {
+  const el = h("div", { class: "col", style: { minHeight: "330px" } }); let last = null, fin = false;
+  const next = () => { const t = last = pick(tasks.filter(t => t !== last)); let used = false; const once = f => () => { if (used || fin) return; used = true; f(); }, [title, x] = t(once(() => { fin = true; sfx.good(); done(1); }), once(() => { sfx.bad(); el.replaceChildren(h("h2", null, "Falsch! Neue Aufgabe")); setTimeout(next, 700); })); el.replaceChildren(h("h2", { style: { fontSize: "28px" } }, title), ...[x].flat()); }; next(); return el;
+} };
+export async function script(T) {
+  const ps = T.ps, life = ps.length >= 5 ? 1 : 2, st = new Map(ps.map(p => [p, { l: life, s: false, u: false }])), out = [], alive = () => ps.filter(p => st.get(p).l > 0), show = c => T.score(p => { const s = st.get(p); return { v: s.l ? "♥".repeat(s.l) + (s.s ? "🛡️" : "") : "💀", on: p === c, out: !s.l }; });
+  let cur = pick(ps);
+  while (alive().length > 1) {
+    show(cur); await T.say({ big: "💣", title: "Neue Bombe!", text: `${cur.name} fängt an. Aufgabe lösen, dann weiterwerfen.` }, 2200);
+    let boom = false; T.wait(rnd(11, 19) * 1000).then(() => { boom = true; T.cancel(); });
+    while (!boom) {
+      show(cur); T.scene({ big: "💣", title: `${cur.name} hat die Bombe`, tick: true, sfx: "tap" }); await T.ask(cur, { w: "task", secs: 90, auto: 1, bot: () => 1 }); if (boom) break;
+      for (;;) {
+        const s = st.get(cur), v = await T.ask(cur, { title: "Wem wirfst du sie zu?", secs: 90, opts: [...alive().filter(p => p !== cur).map(p => ({ t: `${p.emoji} ${p.name}`, v: p, c: p.color })), !s.u && { t: "Zocken", s: "Extra-Aufgabe für ein Schutzschild (nur einmal)", v: "more", cls: "red" }].filter(Boolean) }); if (boom || !v) break;
+        if (v !== "more") { cur = v; break; } s.u = true; T.scene({ big: "💣", title: `${cur.name} zockt!`, tick: true }); await T.ask(cur, { w: "task", secs: 90, auto: 1, bot: () => 1 }); if (boom) break; s.s = true; show(cur);
+      }
+    }
+    const s = st.get(cur), sh = s.s; if (sh) s.s = false; else if (--s.l === 0) out.unshift([cur.id]); show(cur);
+    await T.say({ big: "💥", title: sh ? `Schild rettet ${cur.name}!` : s.l ? `${cur.name} verliert ein Leben` : `${cur.name} ist raus!`, sfx: "boom" }, 2600); if (!s.l) cur = pick(alive());
+  }
+  const w = alive()[0]; return { ranking: [[w.id], ...out], detail: { [w.id]: "überlebt" } };
+}

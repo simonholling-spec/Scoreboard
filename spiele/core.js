@@ -23,18 +23,21 @@ export const EMOJIS = ["😎", "🦊", "🐻", "🐸", "🦁", "🐷", "🐙", "
 
 // ---------- Speicher ----------
 const KEY = "kurze-runde";
-export const START_CHIPS = 100;
-const blank = () => ({ v: 1, players: [], matches: [], sel: [], sound: true });
-function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return valid(d) ? { ...blank(), ...d } : blank(); } catch { return blank(); } }
+export const START_CHIPS = 0; // Chips gibt es nur über die Bank
+export const hooks = {}; // hier hängt sich die gemeinsame Runde ein (crew.js)
+const blank = () => ({ v: 2, players: [], matches: [], bank: [], admin: null, sel: [], sound: true, crew: null, me: null, out: [] });
+function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return valid(d) ? upgrade({ ...blank(), ...d }) : blank(); } catch { return blank(); } }
+// Alter Stand mit Gratis-Chips: Siege bleiben, das Chipskonto beginnt bei null
+function upgrade(d) { if (d.v < 2) { d.v = 2; d.bank = []; d.players.forEach(p => { p.chips = p.base = 0; delete p.broke; }); d.matches.forEach(m => { delete m.d; }); } return d; }
 export const valid = d => !!d && Array.isArray(d.players) && Array.isArray(d.matches)
   && d.players.every(p => p && typeof p.id === "string" && typeof p.name === "string" && Number.isFinite(p.chips) && /^#[0-9a-f]{6}$/i.test(p.color))
   && d.matches.every(m => m && typeof m.g === "string" && Array.isArray(m.r) && m.r.every(Array.isArray));
 export let db = load();
 export function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { alert("Speichern hat nicht geklappt – ist der Handyspeicher voll?"); } }
-export function replaceDb(d) { db = { ...blank(), ...d }; save(); }
+export function replaceDb(d) { db = upgrade({ ...blank(), ...d, v: d.v || 1 }); save(); }
 export const people = () => db.players.filter(p => !p.gone);
 export const byId = id => db.players.find(p => p.id === id);
-export function addPlayer(p) { const n = { id: uid(), chips: START_CHIPS, broke: 0, ...p }; db.players.push(n); save(); return n; }
+export function addPlayer(p) { const n = { id: uid(), chips: START_CHIPS, base: 0, ...p }; db.players.push(n); save(); hooks.player?.(n); return n; }
 
 // ranking: Gruppen vom besten zum schlechtesten, Gleichstand in derselben Gruppe.
 // Einsatz: Jeder Verlierer zahlt höchstens so viel, wie der Sieger selbst riskiert hat.
@@ -44,15 +47,19 @@ export function record(game, ranking, stakes = {}) {
     const a = Math.floor(Math.min(stakes[l] || 0, stakes[w] || 0) / win.length);
     if (a) { delta[l] = (delta[l] || 0) - a; delta[w] = (delta[w] || 0) + a; }
   }
-  const rescued = [];
-  for (const [id, d] of Object.entries(delta)) {
-    const p = byId(id); if (!p) continue;
-    p.chips += d;
-    if (p.chips < 10) { p.chips = 50; p.broke = (p.broke || 0) + 1; rescued.push(id); }
-  }
-  db.matches.push({ t: Date.now(), g: game, r: ranking, d: delta });
-  save();
-  return { delta, rescued };
+  for (const [id, d] of Object.entries(delta)) { const p = byId(id); if (p) p.chips += d; }
+  const m = { id: uid(), t: Date.now(), g: game, r: ranking, d: delta }; db.matches.push(m); save(); hooks.match?.(m);
+  return { delta };
+}
+// ---------- Bank ----------
+// Jede Buchung bleibt für immer stehen, Fehler werden mit einer Gegenbuchung korrigiert.
+export function book(id, a, by, x) { const p = byId(id); a = Math.round(a); if (!p || !a || p.chips + a < 0) return false; const e = { id: uid(), t: Date.now(), p: id, a, by, ...(x ? { x } : {}) }; db.bank.push(e); p.chips += a; save(); hooks.bank?.(e); return true; }
+export const bankOf = id => { const o = { buy: 0, sell: 0 }; for (const e of db.bank) if (e.p === id) { if (e.x ? e.a < 0 : e.a > 0) o.buy += e.a; else o.sell -= e.a; } o.game = (byId(id)?.chips || 0) - o.buy + o.sell; return o; };
+export const pinHash = t => { let x = 2166136261; for (const c of "kurze-runde:" + t) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x.toString(36); };
+// Freie Einsatzwahl als Fenster
+export function stakePicker(root, { title, max, now, note, done }) {
+  let v = clamp(now, 0, max); const d = h("div", { class: "disp", style: { fontSize: "76px", color: "#ffc531" } }), set = f => () => { v = clamp(f(), 0, max); d.textContent = fmt(v); sfx.tap(); }, B = (t, f, c = "sec") => h("button", { class: "btn " + c, style: { padding: "14px 4px", flex: 1, fontSize: "19px" }, onclick: set(f) }, t); d.textContent = fmt(v);
+  const o = h("div", { class: "ov", style: { zIndex: 50 } }, h("h2", { style: { fontSize: "28px" } }, title), d, h("p", null, note || `${fmt(max)} Chips verfügbar`), h("div", { class: "col", style: { maxWidth: "340px" } }, h("div", { class: "row", style: { width: "100%" } }, B("−50", () => v - 50), B("−10", () => v - 10), B("−1", () => v - 1)), h("div", { class: "row", style: { width: "100%" } }, B("+1", () => v + 1), B("+10", () => v + 10), B("+50", () => v + 50)), h("div", { class: "row", style: { width: "100%" } }, B("0", () => 0), B("Hälfte", () => Math.floor(max / 2)), B("All in", () => max, "red")), h("button", { class: "btn", style: { width: "100%" }, onclick: () => { o.remove(); sfx.coin(); done(v); } }, "Übernehmen"))); root.append(o);
 }
 const place = (m, id) => m.r.findIndex(g => g.includes(id));
 export function h2h(a, b, game) {
