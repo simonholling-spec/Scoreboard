@@ -1,0 +1,25 @@
+import { h, sfx, rankBy } from "../core.js";
+const T = [{ n: "Sicher", e: "🪑", p: .8, x: 1.5, c: "#5fdca4" }, { n: "Riskant", e: "🎲", p: .5, x: 2.6, c: "#ffc531" }, { n: "Irre", e: "🔥", p: .2, x: 8, c: "#ff5d3b" }], fx = x => "×" + String(x).replace(".", ",");
+export async function play(ctx) {
+  const ps = ctx.players, R = 3, m = new Map(), loan = new Map(), hist = new Map(ps.map(p => [p, ""])), show = on => ctx.scores(ps.map(p => ({ p, v: hist.get(p) || "🤐", on: p === on }))); show();
+  await ctx.choice("🦈 Der Kredithai", "Jeder leiht sich heimlich Geld. Am Ende zahlst du das Doppelte zurück. Wer am meisten geliehen hat, zahlt das Dreifache.", [{ t: "Zum Hai", v: 1 }]);
+  for (const p of ps) { await ctx.handoff(p, "Keiner darf sehen, was du leihst."); const l = await ctx.choice("Wie viel leihst du?", "Du startest mit 50 eigenen Münzen.", [[0, "Nichts", "mutig oder feige?"], [50, "50", "zurück: 100, als König 150"], [100, "100", "zurück: 200, als König 300"], [200, "200", "zurück: 400, als König 600"], [400, "400", "zurück: 800, als König 1200"]].map(([v, t, s]) => ({ v, t, s, cls: v === 400 ? "red" : v ? "" : "sec" })), "tight"); loan.set(p, l); m.set(p, 50 + l); }
+  for (let r = 1; r <= R; r++) {
+    await ctx.toast(r === R ? "Letzte Runde!" : `Runde ${r} von ${R}`, "gold", 1100);
+    for (const p of ps) {
+      show(p); if (m.get(p) < 1) { await ctx.toast(`${p.name} ist blank und schaut zu`, "", 1200); continue; }
+      await ctx.handoff(p, "Dein Kontostand ist geheim."); const cash = m.get(p); let part = .5;
+      const t = await new Promise(res => { const amt = h("div", { class: "disp", style: { fontSize: "44px", color: "#ffc531" } }), seg = h("div", { class: "seg", style: { justifyContent: "center" } }), upd = () => { amt.textContent = `Einsatz ${Math.max(1, Math.floor(cash * part))}`; seg.replaceChildren(...[[.25, "Viertel"], [.5, "Hälfte"], [1, "Alles"]].map(([v, n]) => h("button", { class: v === part ? "on" : "", onclick: () => { part = v; sfx.tap(); upd(); } }, n))); }; upd();
+        const o = ctx.overlay("tight", h("p", null, `Du hast ${cash}, geliehen: ${loan.get(p)}`), amt, seg, T.map(q => h("button", { class: "btn", style: { background: q.c, boxShadow: "0 5px 0 rgba(0,0,0,.45)" }, onclick: () => { o.remove(); sfx.coin(); res(q); } }, `${q.e} ${q.n}: ${fx(q.x)}`, h("small", null, `klappt in ${q.p * 10} von 10 Fällen`))), h("button", { class: "btn sec", onclick: () => { o.remove(); res(null); } }, "Aussetzen")); });
+      if (!t) { hist.set(p, hist.get(p) + "➖"); show(p); await ctx.toast(`${p.name} setzt aus`, "", 900); continue; }
+      const a = Math.max(1, Math.floor(cash * part)), win = Math.random() < t.p, stop = win ? Math.random() * t.p : t.p + Math.random() * (1 - t.p), needle = h("div", { style: { position: "absolute", top: "-10px", bottom: "-10px", width: "8px", marginLeft: "-4px", background: "#fff4dc", borderRadius: "4px", boxShadow: "0 0 0 3px #1c1511" } });
+      const o = ctx.overlay("", h("div", { class: "big" }, t.e), h("h2", null, `${p.name} spielt ${t.n.toLowerCase()}`), h("div", { style: { position: "relative", width: "100%", maxWidth: "340px", height: "64px", borderRadius: "14px", background: `linear-gradient(90deg,${t.c} ${t.p * 100}%,#1c1511 0)` } }, needle));
+      const t0 = performance.now(), D = 2600; await new Promise(r => { let lq = -1; const end = ctx.loop(() => { const k = Math.min(1, (performance.now() - t0) / D), e = 1 - (1 - k) ** 3, z = (e * (6 + stop)) % 2, x = k === 1 ? stop : z < 1 ? z : 2 - z; needle.style.left = x * 100 + "%"; const q = Math.floor(e * 26); if (q !== lq) { lq = q; sfx.tick(500 + q * 20); } if (k === 1) { end(); r(); } }); });
+      m.set(p, cash - a + (win ? Math.floor(a * t.x) : 0)); hist.set(p, hist.get(p) + (win ? "🟢" : "🔴")); win ? (t.x > 5 ? sfx.fanfare() : sfx.good()) : sfx.bad(); show(p); o.append(h("h2", { style: { color: win ? "#5fdca4" : "#ff6b4a" } }, win ? fx(t.x) + "!" : "Weg!")); await ctx.wait(1500); o.remove();
+    }
+  }
+  const mx = Math.max(...loan.values()), end = new Map(ps.map(p => [p, m.get(p) - loan.get(p) * (loan.get(p) === mx ? 3 : 2)])), o = ctx.overlay("", h("div", { class: "big" }, "🦈"), h("h2", null, "Der Hai kassiert"), h("div", { class: "list", style: { width: "100%" } })), L = o.querySelector(".list");
+  for (const p of [...ps].sort((a, b) => loan.get(a) - loan.get(b))) { await ctx.wait(1000); const k = loan.get(p) === mx && mx; k ? sfx.boom() : sfx.coin(); L.append(h("div", { class: "res", style: { textAlign: "left" } }, h("span", { class: "av", style: { background: p.color } }, p.emoji), h("span", { class: "grow" }, h("b", null, p.name + (k ? " 👑" : "")), h("div", { class: "sm" }, `${m.get(p)} verdient, ${loan.get(p)} geliehen, ${loan.get(p) * (k ? 3 : 2)} zurück`)), h("b", { class: "disp", style: { fontSize: "24px" } }, String(end.get(p)).replace("-", "−")))); }
+  await new Promise(r => o.append(h("button", { class: "btn", onclick: r }, "Weiter"))); o.remove();
+  return { ranking: rankBy(ps, p => end.get(p)), detail: Object.fromEntries(ps.map(p => [p.id, `${end.get(p)} nach Schulden`.replace("-", "−")])) };
+}

@@ -166,3 +166,22 @@ export function rankBy(players, score) {
   const vals = [...new Set(players.map(p => score(p)))].sort((a, b) => b - a);
   return vals.map(v => players.filter(p => score(p) === v).map(p => p.id));
 }
+
+// ---------- Kirmes: Drehorgel und Ansager ----------
+let orgel;
+export function organ(on, rate = 1) {
+  clearInterval(orgel); orgel = null; if (!on) return;
+  const M = [76, 0, 79, 84, 83, 81, 79, 0, 76, 72, 74, 76, 77, 0, 81, 86, 84, 83, 81, 0, 77, 74, 76, 77, 79, 78, 79, 88, 0, 84, 81, 80, 81, 86, 0, 81, 79, 76, 77, 76, 74, 71, 72, 0, 79, 72, 0, 0]; // eigene Walzermelodie
+  const B = [48, 48, 43, 43, 50, 50, 43, 43, 48, 48, 50, 50, 43, 43, 48, 48], hz = n => 440 * 2 ** ((n - 69) / 12); let i = 0;
+  orgel = setInterval(() => {
+    if (document.hidden) return; const n = M[i % M.length], b = B[Math.floor(i / 3) % B.length];
+    if (n) { tone(hz(n), .24, "square", .022); tone(hz(n + 12), .2, "triangle", .03); }
+    if (i % 3 === 0) tone(hz(b), .2, "triangle", .1); else { tone(hz(b + 16), .08, "square", .012); tone(hz(b + 19), .08, "square", .012); }
+    i++;
+  }, 185 / rate);
+}
+export const bell = (n = 1) => { for (let i = 0; i < n; i++) { tone(1850, .5, "sine", .2, 0, i * .16); tone(2790, .35, "sine", .09, 0, i * .16); } };
+export function speak(t) {
+  if (!db.sound || !("speechSynthesis" in window)) return;
+  try { if (speechSynthesis.speaking) return; const u = new SpeechSynthesisUtterance(t); u.lang = "de-DE"; u.rate = 1.15; u.pitch = .9; speechSynthesis.speak(u); } catch {}
+}

@@ -127,3 +127,18 @@ h1,h2,h3,.disp{font-family:Lilita,Figtree,sans-serif;font-weight:400;line-height
 .qr{background:#fff;padding:12px;border-radius:18px;width:190px;height:190px}.qr svg{width:100%;height:100%;display:block}
 @media (prefers-reduced-motion:reduce){.toast{animation:none}}
 .tile.wide canvas{width:134px;height:101px;flex:none;margin-left:-6px}
+@font-face{font-family:Rye;src:url(vendor/rye.woff2) format("woff2");font-display:swap}
+/* Kirmes */
+.g-derby{background:repeating-linear-gradient(90deg,#8f1d1d 0 40px,#7a1616 40px 80px)}
+.g-derby h1,.g-derby h2,.g-derby .code,.g-derby .btn{font-family:Rye,Lilita,serif}.g-derby .bar h2{font-size:20px;color:#ffd75e}
+.g-derby .how,.g-derby .pl,.g-derby .res:not(.w),.g-derby .ib{background:rgba(42,15,12,.72)}
+.g-derby .mut{color:#fbe9c0}
+/* Kurzschluss */
+.sws{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:100%;max-width:360px}
+.swt{height:92px;border-radius:14px;background:#d8d2c4;color:#1c1511;font:400 24px/1 Lilita;box-shadow:0 5px 0 #8f8877;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:9px;gap:8px}
+.swt i{width:22px;height:38px;border-radius:7px;background:linear-gradient(#e2342d 50%,#7d1712 0);border:3px solid #1c1511}
+.swt.dn{opacity:.45;box-shadow:none}.swt.dn i{background:linear-gradient(#7d1712 50%,#e2342d 0)}.swt.go{outline:4px solid var(--sun)}.swt.boom{opacity:1;background:var(--sun)}
+.shock{animation:shk .08s 8 alternate}@keyframes shk{from{transform:translateX(-7px)}to{transform:translateX(7px)}}
+.ov.devil{background:radial-gradient(circle at 50% 30%,#7a1020,#26060c)}
+.ov.tight{gap:10px;padding:14px 24px}.ov.tight .btn{padding:11px 16px}
+@media (prefers-reduced-motion:reduce){.shock{animation:none}}

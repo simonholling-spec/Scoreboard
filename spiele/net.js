@@ -1,0 +1,98 @@
+// Gemeinsame Technik für Spiele am eigenen Handy: Raum, Lobby, Beitritt. Der Gastgeber rechnet, alle anderen sehen live zu.
+import { h, pick, clamp, uid, COLORS, EMOJIS, unlockAudio, keepAwake, organ } from "./core.js";
+import { FIREBASE_URL } from "./config.js";
+export const online = () => !!FIREBASE_URL;
+
+// ---------- Verbindung ----------
+const setP = (tree, path, val) => { const k = path.split("/").filter(Boolean); if (!k.length) return val; tree = tree && typeof tree === "object" ? tree : {}; let t = tree; for (const q of k.slice(0, -1)) t = (t[q] && typeof t[q] === "object") ? t[q] : (t[q] = {}); val === null ? delete t[k.at(-1)] : t[k.at(-1)] = val; return tree; };
+export class Room {
+  constructor(code, host, local) { Object.assign(this, { code, host, local, tree: null, subs: [], q: Promise.resolve(), ok: true }); this.base = `${FIREBASE_URL.replace(/\/+$/, "")}/rennen/${code}`; }
+  emit(path) { this.subs.forEach(f => f(path)); }
+  open() {
+    if (this.local) return Promise.resolve();
+    return new Promise((res, rej) => {
+      const es = this.es = new EventSource(this.base + ".json"); let first = true; const to = setTimeout(() => rej(new Error("Keine Verbindung zur Datenbank.")), 9000);
+      const on = (e, patch) => { const { path, data } = JSON.parse(e.data);
+        const put = (p, v) => { if (this.host && !first && /^\/(s|live)(\/|$)/.test(p)) return; // eigene Daten kennt der Gastgeber besser
+          if (this.host && p === "/" ) { this.tree = { ...(v || {}), ...(this.tree?.s ? { s: this.tree.s, live: this.tree.live } : {}) }; return; } this.tree = setP(this.tree, p, v); };
+        if (patch) for (const [k, v] of Object.entries(data)) put(path.replace(/\/$/, "") + "/" + k, v); else put(path, data);
+        if (first) { first = false; clearTimeout(to); res(); } this.ok = true; this.emit(path); };
+      es.addEventListener("put", e => on(e)); es.addEventListener("patch", e => on(e, true)); es.addEventListener("cancel", () => { clearTimeout(to); rej(new Error("Die Datenbank lehnt den Zugriff ab. Bitte Regeln prüfen.")); }); es.onerror = () => { this.ok = false; this.emit("/net"); };
+    });
+  }
+  req(method, path, val, tries = 3) { return fetch(`${this.base}${path}.json`, { method, body: JSON.stringify(val) }).then(r => { if (!r.ok) throw 0; }).catch(async () => { if (tries > 1 && !this.closed) { await new Promise(r => setTimeout(r, 600)); return this.req(method, path, val, tries - 1); } this.ok = false; }); }
+  put(path, val) { this.tree = setP(this.tree, path, val === null ? null : structuredClone(val)); this.emit(path); return this.local ? Promise.resolve() : (this.q = this.q.then(() => this.req("PUT", path, val))); }
+  live(val) { // schneller Livestand: überspringt Zwischenstände, aber nie den letzten
+    this.tree = setP(this.tree, "/live", val); this.emit("/live"); if (this.local) return; if (this.busy) { this.next = val; return; }
+    this.busy = true; fetch(this.base + "/live.json", { method: "PUT", body: JSON.stringify(val) }).catch(() => {}).finally(() => { this.busy = false; if (this.next && !this.closed) { const n = this.next; this.next = null; this.live(n); } });
+  }
+  act(val) { const k = uid(); this.put("/acts/" + k, val); }
+  close() { this.closed = true; this.es?.close(); this.subs = []; }
+}
+
+
+// ---------- Gastgeber-Grundlage ----------
+export class BaseHost {
+  constructor(room, finish) { this.r = room; this.finish = finish; this.seen = new Set(); this.s = { ph: "lobby", r: 0, coins: {} }; this.last = performance.now(); this.iv = setInterval(() => { const n = performance.now(), dt = Math.min(.3, (n - this.last) / 1000); this.last = n; this.tick(dt, n); }, 50); room.subs.push(p => p.startsWith("/acts") || p === "/" ? this.acts() : 0); }
+  players() { return this.r.tree?.players || {}; }
+  push() { this.s.n = (this.s.n || 0) + 1; this.s.P = this.players(); // Namen mitschicken, falls bei einem Gast eine Beitrittsmeldung verloren geht
+    this.r.put("/s", this.s); }
+  addBot() { const id = "bot" + uid(), used = Object.values(this.players()).map(p => p.name), n = pick(["Bot Bernd", "Bot Biggi", "Bot Bodo", "Bot Babsi", "Bot Benno"].filter(x => !used.includes(x))); if (n) this.r.put("/players/" + id, { name: n, emoji: "🤖", color: COLORS.find(c => !Object.values(this.players()).some(p => p.color === c)) || pick(COLORS), bot: true }); }
+  clearActs() { this.r.put("/acts", null); this.seen.clear(); }
+  acts() { for (const [k, a] of Object.entries(this.r.tree?.acts || {})) if (!this.seen.has(k)) { this.seen.add(k); if (a && this.accepts(a)) this.act(a); } }
+  accepts() { return true; }
+  again() { this.s = { ph: "lobby", r: 0, coins: {}, n: this.s.n }; this.r.put("/bets", null); this.push(); }
+  stop() { clearInterval(this.iv); }
+}
+// Rangfolge aus Punkten: [[id, id], [id]]
+export const groups = pts => [...new Set(Object.values(pts))].sort((a, b) => b - a).map(v => Object.keys(pts).filter(k => pts[k] === v));
+
+const LOAD = { rennen: () => import("./games/rennen.js"), derby: () => import("./games/derby.js"), absturz: () => import("./games/absturz.js") };
+export function mount(root, { gid, code, host, local, me, roster = [], onResult, onExit }) {
+  const isHost = !!host, room = new Room(code, isHost, local); let H = null, M = null, V = null, dead = false, view = "", myPid = null;
+  const scr = h("div", { class: "screen" }), quit = () => { if (!confirm(isHost ? "Spiel für alle beenden?" : "Spiel verlassen?")) return; stop(); onExit(); };
+  const stop = () => { if (dead) return; dead = true; organ(false); V?.stop?.(); H?.stop(); if (isHost && !local) room.put("", { s: { ph: "closed" } }).finally(() => room.close()); else room.close(); keepAwake(false); document.removeEventListener("visibilitychange", vis); };
+  const vis = () => { if (!document.hidden) keepAwake(true); }; document.addEventListener("visibilitychange", vis);
+  root.replaceChildren(scr); keepAwake(true);
+  const S = () => room.tree?.s, ps = () => Object.entries({ ...(S()?.ph !== "lobby" && S()?.P), ...room.tree?.players }), Pn = id => room.tree?.players?.[id] || S()?.P?.[id];
+  const bar = (t, r) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Verlassen", onclick: quit }, "✕"), h("h2", null, t), r);
+  const msg = (t, sub) => scr.replaceChildren(bar(M?.title || "Kurze Runde"), h("div", { class: "mid" }, h("h2", { style: { fontSize: "30px" } }, t), sub && h("p", { class: "mut" }, sub)));
+  msg("Verbinde …");
+  const key = "kr-pid-" + code; try { myPid = sessionStorage.getItem(key); } catch {}
+  room.open().then(async () => {
+    if (dead) return;
+    if (!isHost) gid = room.tree?.g;
+    if (LOAD[gid]) M = await LOAD[gid](); if (dead) return;
+    if (isHost) { room.tree = { players: {} }; H = new M.Host(room, onResult); myPid = me.id; await room.put("", { g: gid, players: { [me.id]: { name: me.name, emoji: me.emoji, color: me.color, acc: me.id } }, roster: roster.length ? roster : null, s: H.s, t: Date.now() }); if (local) { H.addBot(); H.addBot(); H.addBot(); } }
+    if (M) { scr.classList.add("g-" + gid); V = M.view({ room, scr, bar, msg, S, ps, Pn, isHost, local, H, me: () => myPid, dead: () => dead }); }
+    room.subs.push(p => { if (!dead && !p.startsWith("/live")) render(); }); render();
+  }).catch(e => { console.error(e); if (!dead) msg("Klappt nicht", e.message); });
+
+  function join() {
+    let nm = "", em = pick(EMOJIS), col = pick(COLORS), acc = null; try { const o = JSON.parse(localStorage.getItem("kr-me")); if (o) ({ name: nm, emoji: em, color: col } = o); } catch {}
+    const go = p => { unlockAudio(); myPid = uid(); try { sessionStorage.setItem(key, myPid); localStorage.setItem("kr-me", JSON.stringify({ name: p.name, emoji: p.emoji, color: p.color })); } catch {} room.put("/players/" + myPid, p); };
+    const taken = ps().map(([, p]) => p.acc), inp = h("input", { class: "field", maxlength: 12, placeholder: "Dein Name", value: nm }), ro = Object.values(room.tree.roster || {}).filter(p => !taken.includes(p.id));
+    scr.replaceChildren(bar("Mitspielen"), h("div", { class: "scroll" }, ro.length && h("h3", { style: { fontSize: "22px" } }, "Wer bist du?"), ro.length && h("div", { class: "list" }, ro.map(p => h("button", { class: "pl", onclick: () => go({ name: p.name, emoji: p.emoji, color: p.color, acc: p.id }) }, h("span", { class: "av", style: { background: p.color } }, p.emoji), h("span", { class: "nm" }, p.name)))),
+      h("h3", { style: { fontSize: "22px" } }, ro.length ? "Oder neu dabei" : "Wie heißt du?"), inp, h("div", { class: "row wrap" }, EMOJIS.slice(0, 12).map(e => h("button", { class: "em" + (e === em ? " on" : ""), onclick: ev => { em = e; ev.currentTarget.parentNode.querySelectorAll(".on").forEach(x => x.classList.remove("on")); ev.currentTarget.classList.add("on"); } }, e))),
+      h("button", { class: "btn", onclick: () => { const n = inp.value.trim(); if (!n) return inp.focus(); go({ name: n, emoji: em, color: col }); } }, "Mitspielen")));
+  }
+  function render() {
+    const s = S(); if (dead) return;
+    if (!s || !M) { if (view !== "none") { view = "none"; msg(s?.ph === "closed" ? "Schon vorbei" : "Raum nicht gefunden", s?.ph === "closed" ? "Der Gastgeber hat den Raum geschlossen." : "Stimmt der Code? Der Gastgeber muss das Spiel geöffnet haben."); } return; }
+    if (s.ph === "closed") { if (view !== "closed") { view = "closed"; organ(false); V.stop?.(); msg("Das Spiel ist vorbei", "Der Gastgeber hat den Raum geschlossen."); } return; }
+    if (!room.tree.players?.[myPid]) { if (view !== "join") { view = "join"; join(); } return; }
+    if (s.ph === "lobby") { view = "lobby"; return lobby(); }
+    view = "game"; V.render(s);
+  }
+  function lobby() {
+    const n = ps(), url = location.href.split(/[?#]/)[0] + "?r=" + code;
+    const qrBox = h("div", { class: "qr" }); if (!local) import("../vendor/qrcode.js").then(({ default: q }) => { const c = q(0, "M"); c.addData(url); c.make(); qrBox.innerHTML = c.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); });
+    scr.replaceChildren(bar(M.title), h("div", { class: "scroll", style: { alignItems: "center" } },
+      !local && [h("div", { class: "code" }, code), qrBox, isHost && h("button", { class: "btn pap", onclick: async e => { const b = e.currentTarget; try { if (navigator.share) await navigator.share({ title: M.title, text: "Steig ein, gleich geht's los:", url }); else { await navigator.clipboard.writeText(url); b.textContent = "Link kopiert"; } } catch (x) { if (x.name !== "AbortError") prompt("Link kopieren:", url); } } }, "Link teilen")],
+      local && h("p", { class: "ctr" }, "Probelauf gegen Bots auf diesem Handy."),
+      h("div", { class: "how", style: { width: "100%" } }, M.rules.map((t, i) => h("div", null, h("b", null, i + 1), h("span", null, t)))),
+      h("div", { class: "list", style: { width: "100%" } }, n.map(([id, p]) => h("div", { class: "pl" }, h("span", { class: "av", style: { background: p.color } }, p.emoji), h("span", { class: "nm grow" }, p.name), isHost && id !== myPid && h("button", { class: "ib", "aria-label": p.name + " entfernen", onclick: () => room.put("/players/" + id, null) }, "✕")))),
+      isHost ? h("div", { class: "row", style: { width: "100%" } }, n.length < 8 && h("button", { class: "btn sec", onclick: () => H.addBot() }, "+ Bot"), h("button", { class: "btn", disabled: n.length < 2, onclick: () => { unlockAudio(); H.begin(); } }, n.length < 2 ? "Warte auf Mitspieler" : "Starten")) : h("p", { class: "mut" }, "Gleich geht's los. Der Gastgeber startet.")));
+  }
+  return { stop };
+}

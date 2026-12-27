@@ -1,5 +1,6 @@
 import { h, db, save, replaceDb, valid, people, byId, addPlayer, record, h2h, stats, sfx, unlockAudio, keepAwake, makeCtx, pick, fmt, COLORS, EMOJIS } from "./core.js";
-import { online, mount, icon } from "./games/rennen.js";
+import { online, mount } from "./net.js";
+import { icon } from "./games/rennen.js";
 const app = document.getElementById("app"), K = "#1c1511";
 const G = [
   { id: "korken", n: "Leberschuss 2.0", c: "#ff6b4a", k: "Geschick", nums: [2, 4], t: "2 Min.", how: ["Handy in die Mitte. Schnips deine Korken zur Seite des Gegners.", "Je näher an der Kante, desto mehr Punkte. „Deine Mutter“ bringt 5.", "Schubs fremde Korken weg. Was über die Kante fällt, zählt nicht."], risk: "Letzter Korken in Gold: zählt doppelt. Fällt er vom Tisch, kostet er 3.",
@@ -10,7 +11,7 @@ const G = [
     svg: `<circle cx="46" cy="58" r="30" fill="${K}"/><path d="M64 34c6-14 14-14 20-8" stroke="${K}" stroke-width="7" fill="none" stroke-linecap="round"/><path d="m86 8 3 10 9 3-9 4-3 10-4-10-9-4 9-3z" fill="#ffc531" stroke="${K}" stroke-width="2"/><path d="M30 50c3-8 8-11 14-12" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/>` },
   { id: "stopp", n: "Stopp bei 10,00", c: "#59b8ff", k: "Tempo", nums: [2, 3, 4, 5, 6], t: "2 Min.", how: ["Stopp die Uhr so genau wie möglich.", "Jede Runde ist anders: blind, rückwärts, Turbo oder Lügenuhr.", "Der Genaueste bekommt 3 Punkte extra."], risk: "All in: Punkte doppelt, aber über 0,30 daneben kostet 7.",
     svg: `<rect x="42" y="6" width="16" height="14" fill="${K}"/><circle cx="50" cy="55" r="34" fill="#fff4dc" stroke="${K}" stroke-width="7"/><path d="M50 55 66 37" stroke="#ff5d3b" stroke-width="8" stroke-linecap="round"/><circle cx="50" cy="55" r="6" fill="${K}"/>` },
-  { id: "finger", n: "Finger weg!", c: "#5fdca4", k: "Risiko", nums: [2, 3, 4, 5], t: "2 Min.", how: ["Jeder hält einen Finger auf seinen Kreis.", "Jeder Wurf füllt den Pott, jeder vierte verdoppelt ihn.", "Loslassen sichert. Wer als Letzter loslässt, bekommt 5 extra."], risk: "Beim Totenkopf verlieren alle 10, die noch halten. Im Finale zählt alles doppelt.",
+  { id: "finger", n: "Finger weg!", c: "#5fdca4", k: "Casino", nums: [2, 3, 4, 5], t: "2 Min.", how: ["Jeder hält einen Finger auf seinen Kreis.", "Jeder Wurf füllt den Pott, jeder vierte verdoppelt ihn.", "Loslassen sichert. Wer als Letzter loslässt, bekommt 5 extra."], risk: "Beim Totenkopf verlieren alle 10, die noch halten. Im Finale zählt alles doppelt.",
     svg: `<circle cx="50" cy="50" r="38" fill="none" stroke="${K}" stroke-width="5" stroke-dasharray="10 8"/><path d="M42 78V34c0-10 14-10 14 0v18l16 5c7 2 8 7 7 13l-3 14c-1 5-4 8-9 8H54c-5 0-8-3-10-7L30 66c-4-8 5-12 9-7z" fill="#fff4dc" stroke="${K}" stroke-width="5" stroke-linejoin="round"/>` },
   { id: "turm", n: "Kneipenturm", c: "#ff9a3b", k: "Geschick", nums: [2, 3, 4, 5, 6], t: "2-3 Min.", how: ["Alle stapeln am selben Turm. Tippen stellt das Teil ab.", "Bei wem er umfällt, der ist raus.", "Danach geht's auf schmalerem Steg weiter."], risk: "Risiko: Flasche mit doppeltem Tempo. Klappt's, darfst du einmal aussetzen.",
     svg: `<g stroke="${K}" stroke-width="5" stroke-linejoin="round"><rect x="16" y="68" width="66" height="22" fill="#c4613a"/><rect x="28" y="42" width="50" height="26" fill="#fff4dc" transform="rotate(-3 50 55)"/><rect x="26" y="20" width="44" height="21" fill="#59b8ff" transform="rotate(7 50 30)"/></g>` },
@@ -20,9 +21,20 @@ const G = [
     svg: `<g stroke="${K}" stroke-width="5"><rect x="10" y="24" width="24" height="24" rx="6" fill="#ff9a3b"/><rect x="38" y="24" width="24" height="24" rx="6" fill="#ff9a3b"/><rect x="66" y="24" width="24" height="24" rx="6" fill="#fff4dc"/><rect x="10" y="54" width="24" height="24" rx="6" fill="#b99bff"/><rect x="38" y="54" width="24" height="24" rx="6" fill="#fff4dc"/><rect x="66" y="54" width="24" height="24" rx="6" fill="#b99bff"/></g>` },
   { id: "eis", n: "Eisscholle", c: "#a5e3f7", k: "Strategie", nums: [2, 3, 4], t: "2-3 Min.", how: ["Zieh ein Feld weit, dann zerhack ein beliebiges Feld.", "Wer nicht mehr ziehen kann, ist raus.", "Einmal darfst du über ein Loch oder einen Gegner springen."], risk: "Dünnes Eis bricht in 1 von 3 Fällen. Hält es, ist dein Sprung wieder da.",
     svg: `<path d="m12 42 26-22 34 4 18 28-20 28-40 4-22-20z" fill="#fff" stroke="${K}" stroke-width="5" stroke-linejoin="round"/><path d="m40 22 6 20-12 14 10 26M46 42l22 6 20 4" stroke="#1b7a9c" stroke-width="5" fill="none"/>` },
-  { id: "rennen", n: "Pferderennen", c: "#ff5d3b", k: "Risiko", nums: [1, 2, 3, 4, 5, 6, 7, 8], t: "5 Min.", online: true },
+{ id: "koffer", n: "Kofferpoker", c: "#e0a458", k: "Casino", nums: [2, 3, 4, 5, 6], t: "4-5 Min.", how: ["Jeder bekommt heimlich einen Tipp zum Koffer. Ab 3 Spielern ist einer davon gelogen.", "Alle halten den Finger auf ihr Feld, der Preis steigt. Wer loslässt, ist raus. Der Letzte kauft. Zu sechst: tippen zum Aussteigen.", "Der Käufer öffnet selbst oder dreht den Koffer jemandem an."], risk: "Drin sein kann fette Beute, eine Bombe oder ein Einbrecher, der den Reichsten beklaut. Der letzte Koffer zählt doppelt.",
+    svg: `<g stroke="${K}" stroke-width="5" stroke-linejoin="round"><path d="M36 30v-9c0-4 2-6 6-6h16c4 0 6 2 6 6v9" fill="none"/><rect x="10" y="30" width="80" height="54" rx="9" fill="#8a5a34"/><path d="M10 54h80" /><rect x="42" y="46" width="16" height="16" rx="3" fill="#ffc531"/></g>` },
+  { id: "kurz", n: "Kurzschluss", c: "#f2e24b", k: "Casino", nums: [2, 3, 4, 5, 6], t: "3 Min.", how: ["8 Schalter, einer knallt. Drück selbst oder zwing jemanden.", "Selbst überlebt: Dein Gewinn auf der Kante verdoppelt sich. Er ist sicher, wenn es einen anderen erwischt.", "Gezwungen und es knallt: Du kassierst 30. Passiert nichts, zahlst du 15."], risk: "Einmal pro Spiel darfst du einen Schalter heimlich durchmessen. Erzähl den anderen, was du willst.",
+    svg: `<path d="M58 6 22 56h22l-8 38 42-54H54z" fill="#fff" stroke="${K}" stroke-width="6" stroke-linejoin="round"/>` },
+  { id: "teufel", n: "Teufelsdeal", c: "#ff7a5c", k: "Casino", nums: [3, 4, 5, 6], t: "4 Min.", how: ["Der Teufel macht allen dasselbe Angebot. Erst verhandelt ihr am Tisch.", "Dann entscheidet jeder heimlich: nehmen oder lassen.", "Nimmt genau einer, bekommt er alles. Nehmen mehrere, zahlen sie."], risk: "Greift keiner zu, wandert die Hälfte in den Topf und macht das nächste Angebot fetter.",
+    svg: `<g stroke="${K}" stroke-width="5" stroke-linejoin="round"><path d="M22 40C10 30 10 14 16 6c4 12 12 16 22 20M78 40c12-10 12-26 6-34-4 12-12 16-22 20" fill="#fff4dc"/><circle cx="50" cy="56" r="34" fill="#c2183c"/></g><path d="m32 46 13 6M68 46l-13 6" stroke="${K}" stroke-width="6" stroke-linecap="round"/><path d="M34 66c8 12 24 12 32 0z" fill="#fff"/>` },
+  { id: "schulden", n: "Schuldenkönig", c: "#8fc7ff", k: "Casino", nums: [2, 3, 4, 5, 6], t: "3-4 Min.", how: ["Leih dir heimlich Geld vom Kredithai: 0 bis 400.", "Drei Runden zocken: sicher, riskant oder irre. Dein Kontostand bleibt geheim.", "Am Ende zahlst du das Doppelte zurück. Wer dann am meisten hat, gewinnt."], risk: "Wer am meisten geliehen hat, ist der Schuldenkönig und zahlt das Dreifache.",
+    svg: `<path d="m14 74-4-46 22 18L50 16l18 30 22-18-4 46z" fill="#ffc531" stroke="${K}" stroke-width="5" stroke-linejoin="round"/><path d="M14 86h72" stroke="${K}" stroke-width="7" stroke-linecap="round"/><path d="M36 62h28" stroke="#c2183c" stroke-width="8" stroke-linecap="round"/>` },
+  { id: "derby", n: "Kirmes-Rennen", c: "#c62828", k: "Geschick", nums: [], t: "1 Min.", online: true, sub: "Kugel rollen, Pferd zieht. Jeder am eigenen Handy", intro: "Wie auf dem Jahrmarkt: Kugel in die Löcher rollen, dein Pferd rückt 1 bis 3 Felder vor. Alle gleichzeitig." },
+  { id: "rennen", n: "Pferdewetten", c: "#ff8a3d", k: "Casino", nums: [], t: "5 Min.", online: true, intro: "Drei Rennen. Wetten, anfeuern, sabotieren. Wer am Ende die meisten Münzen hat, gewinnt." },
+  { id: "absturz", n: "Absturz", c: "#6fc3ff", k: "Casino", nums: [], t: "4 Min.", online: true, intro: "Alle im selben Flieger. Rechtzeitig abspringen, dann die anderen sabotieren. Vier Flüge.",
+    svg: `<g stroke="${K}" stroke-width="5" stroke-linejoin="round" transform="rotate(24 50 50)"><path d="m12 28 16 18-18 4z" fill="#ff5d3b"/><ellipse cx="50" cy="50" rx="38" ry="14" fill="#fff4dc"/><path d="M44 54 32 82h16l18-28z" fill="#ff5d3b"/><path d="M90 32v36"/></g><circle cx="24" cy="20" r="9" fill="${K}" opacity=".35"/><circle cx="11" cy="10" r="6" fill="${K}" opacity=".25"/>` },
 ];
-const game = id => G.find(g => g.id === id), svg = g => g.online ? icon({ c: "#ffc531" }) : h("span", { svg: `<svg viewBox="0 0 100 100" aria-hidden="true">${g.svg}</svg>`, style: { display: "contents" } });
+const game = id => G.find(g => g.id === id), svg = g => !g.svg ? icon({ c: g.id === "derby" ? "#ffc531" : "#59b8ff" }) : h("span", { svg: `<svg viewBox="0 0 100 100" aria-hidden="true">${g.svg}</svg>`, style: { display: "contents" } });
 const av = (p, s) => h("span", { class: "av", style: { background: p.color, ...(s ? { width: s + "px", height: s + "px" } : {}) } }, p.emoji);
 const show = (...k) => app.replaceChildren(h("div", { class: "screen" }, ...k));
 const bar = (t, back, r) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Zurück", onclick: back }, "‹"), h("h2", null, t), r);
@@ -31,14 +43,14 @@ let filter = "Alle";
 
 function home() {
   const ps = people(), cur = sel();
-  const tile = (g, wide) => h("button", { class: `tile ${wide ? "wide" : ""} ${!g.online && cur.length > 1 && !g.nums.includes(cur.length) ? "off" : ""}`, style: { background: g.c }, onclick: () => { unlockAudio(); sfx.tap(); g.online ? raceIntro() : setup(g); } }, svg(g), h("span", null, h("h3", null, g.n), h("p", null, wide ? "2-8 Spieler, jeder am eigenen Handy" : `${g.nums[0]}${g.id === "korken" ? " oder 4" : "-" + g.nums.at(-1)} Spieler, ${g.t}`)));
-  const gs = G.filter(g => !g.online && (filter === "Alle" || g.k === filter)), fit = G.filter(g => !g.online && (cur.length < 2 || g.nums.includes(cur.length)));
+  const tile = (g, wide) => h("button", { class: `tile ${wide ? "wide" : ""} ${!g.online && cur.length > 1 && !g.nums.includes(cur.length) ? "off" : ""}`, style: { background: g.c, color: g.id === "derby" ? "#fff4dc" : "" }, onclick: () => { unlockAudio(); sfx.tap(); g.online ? netIntro(g) : setup(g); } }, svg(g), h("span", null, h("h3", null, g.n), h("p", null, wide ? g.sub : g.online ? "2-8, eigene Handys" : `${g.nums[0]}${g.id === "korken" ? " oder 4" : "-" + g.nums.at(-1)} Spieler, ${g.t}`)));
+  const gs = G.filter(g => (filter === "Alle" ? g.id !== "derby" : g.k === filter)), fit = G.filter(g => !g.online && (cur.length < 2 || g.nums.includes(cur.length)));
   show(h("div", { class: "scroll" },
     h("div", { class: "hero" }, h("h1", null, "Kurze", h("br"), h("span", null, "Runde")), h("div", { class: "row" }, h("button", { class: "ib", "aria-label": "Statistik", onclick: () => board() }, "🏆"), h("button", { class: "ib", "aria-label": "Einstellungen", onclick: settings }, "⚙️"))),
     h("div", { class: "crew" }, ps.map(p => h("button", { onclick: () => profile(p) }, av(p, 52), h("span", null, p.name))), h("button", { onclick: () => edit() }, h("span", { class: "av", style: { width: "52px", height: "52px", background: "#1b443b" } }, "+"), h("span", null, "Neu"))),
     !ps.length && h("button", { class: "btn", onclick: () => edit() }, "Ersten Spieler anlegen"),
-    filter === "Alle" && tile(game("rennen"), true),
-    h("div", { class: "seg" }, ["Alle", "Geschick", "Tempo", "Risiko", "Strategie"].map(k => h("button", { class: k === filter ? "on" : "", onclick: () => { filter = k; home(); } }, k))),
+    filter === "Alle" && tile(game("derby"), true),
+    h("div", { class: "seg" }, ["Alle", "Geschick", "Tempo", "Casino", "Strategie"].map(k => h("button", { class: k === filter ? "on" : "", onclick: () => { filter = k; home(); } }, k))),
     h("div", { class: "grid" }, gs.map(g => tile(g))),
     ps.length > 1 && h("button", { class: "btn pap", onclick: () => { unlockAudio(); setup(pick(fit)); } }, "Überrasch uns")));
 }
@@ -68,7 +80,7 @@ function setup(g) {
       on && h("button", { class: "stake" + (s === "all" ? " all" : ""), "aria-label": `Einsatz ${p.name}`, onclick: () => { stakes[p.id] = STEPS[(STEPS.indexOf(s) + 1) % STEPS.length]; sfx.coin(); upd(); } }, s === "all" ? "All in" : `${amount(p)} 🪙`)); }),
       h("button", { class: "pl off", onclick: () => edit(null, () => setup(g)) }, h("span", { class: "av", style: { background: "#1b443b" } }, "+"), "Spieler anlegen"));
     vs.replaceChildren(...(cur.length === 2 ? [vsCard(cur[0], cur[1], g)] : [])); go.disabled = !ok;
-    go.textContent = ok ? "Los geht's" : g.id === "korken" ? "Genau 2 oder 4 Spieler wählen" : cur.length < 2 ? "Mindestens 2 Spieler wählen" : `Höchstens ${g.nums.at(-1)} Spieler`;
+    go.textContent = ok ? "Los geht's" : g.id === "korken" ? "Genau 2 oder 4 Spieler wählen" : cur.length < g.nums[0] ? `Mindestens ${g.nums[0]} Spieler wählen` : `Höchstens ${g.nums.at(-1)} Spieler`;
   }; upd();
   show(bar(g.n, home), h("div", { class: "scroll" }, h("div", { class: "how" }, g.how.map((t, i) => h("div", null, h("b", null, i + 1), h("span", null, t))), h("div", { class: "risk" }, h("b", null, "!"), h("span", null, g.risk))), vs, rows, h("p", { class: "mut sm ctr" }, "Tipp auf den Einsatz, um ihn zu ändern. Der Sieger kassiert von jedem höchstens so viel, wie er selbst gesetzt hat.")), h("div", { style: { padding: "8px 16px 16px" } }, go));
   go.style.width = "100%";
@@ -91,19 +103,19 @@ function result(g, ps, r, { delta, rescued }) {
     h("button", { class: "btn", onclick: () => start(g, next) }, "Revanche", h("small", null, "gleiche Einsätze, der Letzte fängt an")), h("div", { class: "row" }, h("button", { class: "btn sec", onclick: () => setup(g) }, "Einsatz ändern"), h("button", { class: "btn sec", onclick: home }, "Anderes Spiel"))));
 }
 
-// ---------- Pferderennen ----------
+// ---------- Spiele am eigenen Handy ----------
 const roster = () => people().map(p => ({ id: p.id, name: p.name, emoji: p.emoji, color: p.color }));
-function raceIntro() {
+function netIntro(g) {
   const ps = people(); let me = sel()[0] || ps[0]; const code = h("input", { class: "field", maxlength: 4, placeholder: "Code", autocapitalize: "characters", autocomplete: "off", style: { textTransform: "uppercase", letterSpacing: "6px" } });
   const who = h("div", { class: "crew" }), upd = () => who.replaceChildren(...ps.map(p => h("button", { style: { opacity: p === me ? 1 : .4 }, onclick: () => { me = p; upd(); } }, av(p, 52), h("span", null, p.name)))); upd();
-  const host = local => { unlockAudio(); if (!me) return edit(null, raceIntro); const c = Array.from({ length: 4 }, () => pick([..."ABCDEFGHJKLMNPRSTUVWXYZ"])).join("");
-    mount(app, { code: c, host: true, local, me, roster: roster(), onExit: home, onResult: (coins, players) => {
-      if (local) return; const live = Object.entries(players).filter(([id, p]) => !p.bot && coins[id] != null).map(([id, p]) => { const acc = byId(p.acc) || people().find(q => q.name.toLowerCase() === String(p.name).toLowerCase()) || addPlayer({ name: String(p.name).slice(0, 12), emoji: EMOJIS.includes(p.emoji) ? p.emoji : "😎", color: COLORS.includes(p.color) ? p.color : COLORS[0] }); return [acc.id, coins[id]]; });
-      const u = [...new Map(live)]; if (u.length < 2) return; record("rennen", [...new Set(u.map(x => x[1]))].sort((a, b) => b - a).map(v => u.filter(x => x[1] === v).map(x => x[0])));
+  const host = local => { unlockAudio(); if (!me) return edit(null, () => netIntro(g)); const c = Array.from({ length: 4 }, () => pick([..."ABCDEFGHJKLMNPRSTUVWXYZ"])).join("");
+    mount(app, { gid: g.id, code: c, host: true, local, me, roster: roster(), onExit: home, onResult: (ranks, players) => {
+      if (local) return; const acc = id => { const p = players[id]; if (!p || p.bot) return null; return (byId(p.acc) || people().find(q => q.name.toLowerCase() === String(p.name).toLowerCase()) || addPlayer({ name: String(p.name).slice(0, 12), emoji: EMOJIS.includes(p.emoji) ? p.emoji : "😎", color: COLORS.includes(p.color) ? p.color : COLORS[0] })).id; };
+      const seen = new Set(), rk = ranks.map(x => x.map(acc).filter(i => i && !seen.has(i) && seen.add(i))).filter(x => x.length); if (seen.size > 1) record(g.id, rk);
     } }); };
-  show(bar("Pferderennen", home), h("div", { class: "scroll" }, h("div", { class: "tile wide", style: { background: "#ff5d3b" } }, svg(game("rennen")), h("p", { style: { fontSize: "16px" } }, "Drei Rennen. Wetten, anfeuern, sabotieren. Wer am Ende die meisten Münzen hat, gewinnt.")),
+  show(bar(g.n, home), h("div", { class: "scroll" }, h("div", { class: "tile wide", style: { background: g.c, color: g.id === "derby" ? "#fff4dc" : "" } }, svg(g), h("p", { style: { fontSize: "16px" } }, g.intro)),
     ps.length > 0 && h("p", { style: { fontWeight: 700 } }, "Wer bist du?"), who,
-    online() ? h("button", { class: "btn", onclick: () => host(false) }, "Rennen eröffnen", h("small", null, "Freunde kommen per Link oder QR-Code dazu")) : h("div", { class: "how" }, h("p", null, "Das Rennen mit Freunden braucht noch die Datenbank. Der Probelauf geht schon.")),
+    online() ? h("button", { class: "btn", onclick: () => host(false) }, "Raum eröffnen", h("small", null, "Freunde kommen per Link oder QR-Code dazu")) : h("div", { class: "how" }, h("p", null, "Das Spiel mit Freunden braucht noch die Datenbank. Der Probelauf geht schon.")),
     h("button", { class: "btn sec", onclick: () => host(true) }, "Probelauf gegen Bots", h("small", null, "geht auch offline, zählt nicht für die Statistik")),
     online() && h("div", { class: "row" }, code, h("button", { class: "btn pap", style: { flex: "none" }, onclick: () => code.value.trim().length === 4 ? joinRace(code.value.trim().toUpperCase()) : code.focus() }, "Beitreten"))));
 }
@@ -129,7 +141,7 @@ function settings() {
     h("div", { class: "how" }, h("p", null, "Konten und Statistik liegen nur auf diesem Handy. Mach ab und zu ein Backup.")),
     h("button", { class: "btn", onclick: async () => { const f = new File([JSON.stringify(db)], `kurze-runde-${new Date().toISOString().slice(0, 10)}.json`, { type: "application/json" }); try { if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f] }); } catch (e) { if (e.name === "AbortError") return; } const a = h("a", { href: URL.createObjectURL(f), download: f.name }); a.click(); } }, "Backup sichern"), file, h("button", { class: "btn sec", onclick: () => file.click() }, "Backup laden"),
     h("button", { class: "btn sec", onclick: () => { if (db.matches.length && confirm("Alle Statistiken und Chips zurücksetzen? Die Spieler bleiben.")) { db.matches = []; db.players.forEach(p => { p.chips = 100; p.broke = 0; }); save(); home(); } } }, "Statistik zurücksetzen"),
-    h("div", { class: "how" }, h("b", null, "Als App aufs Handy"), h("p", null, "iPhone: in Safari auf Teilen, dann „Zum Home-Bildschirm“. Android: im Chrome-Menü „App installieren“. Einmal mit Internet öffnen, danach läuft alles außer dem Rennen mit Freunden offline."), h("p", null, "Wichtig: erst installieren, dann Spieler anlegen. Die App hat auf dem iPhone einen eigenen Speicher."))));
+    h("div", { class: "how" }, h("b", null, "Als App aufs Handy"), h("p", null, "iPhone: in Safari auf Teilen, dann „Zum Home-Bildschirm“. Android: im Chrome-Menü „App installieren“. Einmal mit Internet öffnen, danach läuft alles außer den Spielen mit mehreren Handys offline."), h("p", null, "Wichtig: erst installieren, dann Spieler anlegen. Die App hat auf dem iPhone einen eigenen Speicher."))));
 }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
