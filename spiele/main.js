@@ -34,7 +34,7 @@ const G = [
   { id: "absturz", n: "Absturz", c: "#6fc3ff", k: "Casino", nums: [], t: "4 Min.", online: true, intro: "Alle im selben Flieger. Rechtzeitig abspringen, dann die anderen sabotieren. Vier Flüge.",
     svg: `<g stroke="${K}" stroke-width="5" stroke-linejoin="round" transform="rotate(24 50 50)"><path d="m12 28 16 18-18 4z" fill="#ff5d3b"/><ellipse cx="50" cy="50" rx="38" ry="14" fill="#fff4dc"/><path d="M44 54 32 82h16l18-28z" fill="#ff5d3b"/><path d="M90 32v36"/></g><circle cx="24" cy="20" r="9" fill="${K}" opacity=".35"/><circle cx="11" cy="10" r="6" fill="${K}" opacity=".25"/>` },
 ];
-const game = id => G.find(g => g.id === id), svg = g => !g.svg ? icon({ c: g.id === "derby" ? "#ffc531" : "#59b8ff" }) : h("span", { svg: `<svg viewBox="0 0 100 100" aria-hidden="true">${g.svg}</svg>`, style: { display: "contents" } });
+const game = id => G.find(g => g.id === id), svg = g => !g.svg ? icon({ c: g.id === "derby" ? "#ffc531" : "#59b8ff" }, g.id === "derby" ? 3 : 0) : h("span", { svg: `<svg viewBox="0 0 100 100" aria-hidden="true">${g.svg}</svg>`, style: { display: "contents" } });
 const av = (p, s) => h("span", { class: "av", style: { background: p.color, ...(s ? { width: s + "px", height: s + "px" } : {}) } }, p.emoji);
 const show = (...k) => app.replaceChildren(h("div", { class: "screen" }, ...k));
 const bar = (t, back, r) => h("div", { class: "bar" }, h("button", { class: "ib", "aria-label": "Zurück", onclick: back }, "‹"), h("h2", null, t), r);

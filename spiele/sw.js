@@ -1,6 +1,6 @@
 // Offline-Betrieb: beim ersten Öffnen wird alles gespeichert. Bei Änderungen VERSION hochzählen.
-const VERSION = "kr-4";
-const FILES = ["./","index.html","style.css","config.js","core.js","net.js","main.js","discs.js","manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png",
+const VERSION = "kr-5";
+const FILES = ["./","index.html","style.css","config.js","core.js","net.js","main.js","discs.js","art.js",...["horse","horse-mask","lane","turf","dirt","stand"].map(n => `art/${n}.webp`),"manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png",
   "vendor/matter.min.js","vendor/qrcode.js","vendor/lilita.woff2","vendor/rye.woff2","vendor/figtree.woff2",
   ...["korken","cornhole","bombe","stopp","turm","tablett","finger","reihen","eis","rennen","derby","absturz","koffer","kurz","teufel","schulden"].map(g => `games/${g}.js`)];
 self.addEventListener("install", e => e.waitUntil(

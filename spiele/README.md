@@ -11,3 +11,6 @@ Spielesammlung für zwischendurch, unabhängig vom Quiztesse-Scoreboard im Haupt
 ```
 
 Mitgeliefert: Matter.js, qrcode-generator (MIT), Lilita One, Figtree, Rye (OFL).
+
+## Grafiken
+Die Bilder in `art/` sind vorgerendert. Das Pferdemodell stammt von mirada aus „3 Dreams of Black“ (ro.me, über die three.js-Beispiele). Lizenz vor einer kommerziellen Nutzung klären. Holz, Rasen, Sand, Tribüne und Jockey sind selbst erzeugt.
