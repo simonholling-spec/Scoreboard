@@ -1,0 +1,168 @@
+// Gemeinsame Bausteine: DOM-Helfer, Speicher, Statistik, Sound.
+export function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else if (k === "style" && typeof v === "object") for (const [a, b] of Object.entries(v)) a.startsWith("--") ? e.style.setProperty(a, b) : e.style[a] = b;
+    else if (k === "svg") e.innerHTML = v; // nur für eigene, feste Grafiken
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  e.append(...kids.flat(9).filter(k => k != null && k !== false).map(k => k instanceof Node ? k : String(k)));
+  return e;
+}
+export const rnd = (a, b) => a + Math.random() * (b - a);
+export const ri = (a, b) => Math.floor(rnd(a, b + 1));
+export const pick = a => a[Math.floor(Math.random() * a.length)];
+export const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = ri(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+export const fmt = n => n.toLocaleString("de-DE");
+export const COLORS = ["#ffc531", "#ff6b4a", "#5fdca4", "#59b8ff", "#ff8fc0", "#b99bff", "#ff9a3b", "#d6e34f"];
+export const EMOJIS = ["😎", "🦊", "🐻", "🐸", "🦁", "🐷", "🐙", "🦈", "🐔", "🦄", "🤠", "👻", "🤖", "👽", "🍺", "🍕", "🌶️", "🔥", "⚓", "🎯", "🥨", "🦆", "🐺", "🧔"];
+
+// ---------- Speicher ----------
+const KEY = "kurze-runde";
+export const START_CHIPS = 100;
+const blank = () => ({ v: 1, players: [], matches: [], sel: [], sound: true });
+function load() { try { const d = JSON.parse(localStorage.getItem(KEY)); return valid(d) ? { ...blank(), ...d } : blank(); } catch { return blank(); } }
+export const valid = d => !!d && Array.isArray(d.players) && Array.isArray(d.matches)
+  && d.players.every(p => p && typeof p.id === "string" && typeof p.name === "string" && Number.isFinite(p.chips) && /^#[0-9a-f]{6}$/i.test(p.color))
+  && d.matches.every(m => m && typeof m.g === "string" && Array.isArray(m.r) && m.r.every(Array.isArray));
+export let db = load();
+export function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { alert("Speichern hat nicht geklappt – ist der Handyspeicher voll?"); } }
+export function replaceDb(d) { db = { ...blank(), ...d }; save(); }
+export const people = () => db.players.filter(p => !p.gone);
+export const byId = id => db.players.find(p => p.id === id);
+export function addPlayer(p) { const n = { id: uid(), chips: START_CHIPS, broke: 0, ...p }; db.players.push(n); save(); return n; }
+
+// ranking: Gruppen vom besten zum schlechtesten, Gleichstand in derselben Gruppe.
+// Einsatz: Jeder Verlierer zahlt höchstens so viel, wie der Sieger selbst riskiert hat.
+export function record(game, ranking, stakes = {}) {
+  const delta = {}, win = ranking[0], lose = ranking.slice(1).flat();
+  for (const l of lose) for (const w of win) {
+    const a = Math.floor(Math.min(stakes[l] || 0, stakes[w] || 0) / win.length);
+    if (a) { delta[l] = (delta[l] || 0) - a; delta[w] = (delta[w] || 0) + a; }
+  }
+  const rescued = [];
+  for (const [id, d] of Object.entries(delta)) {
+    const p = byId(id); if (!p) continue;
+    p.chips += d;
+    if (p.chips < 10) { p.chips = 50; p.broke = (p.broke || 0) + 1; rescued.push(id); }
+  }
+  db.matches.push({ t: Date.now(), g: game, r: ranking, d: delta });
+  save();
+  return { delta, rescued };
+}
+const place = (m, id) => m.r.findIndex(g => g.includes(id));
+export function h2h(a, b, game) {
+  const o = { w: 0, l: 0, d: 0 };
+  for (const m of db.matches) {
+    if (game && m.g !== game) continue;
+    const x = place(m, a), y = place(m, b);
+    if (x < 0 || y < 0) continue;
+    x < y ? o.w++ : x > y ? o.l++ : o.d++;
+  }
+  return o;
+}
+export function stats(id) {
+  const ms = db.matches.filter(m => place(m, id) >= 0), won = m => m.r.length > 1 && place(m, id) === 0;
+  let streak = 0, best = 0, cur = 0;
+  for (const m of ms) { cur = won(m) ? cur + 1 : 0; best = Math.max(best, cur); }
+  streak = cur;
+  const games = {};
+  for (const m of ms) { const g = games[m.g] ||= { n: 0, w: 0 }; g.n++; if (won(m)) g.w++; }
+  let fear = null, prey = null;
+  for (const p of db.players) {
+    if (p.id === id) continue;
+    const s = h2h(id, p.id), x = s.w - s.l;
+    if (x < 0 && (!fear || x < fear.x)) fear = { p, x, s };
+    if (x > 0 && (!prey || x > prey.x)) prey = { p, x, s };
+  }
+  const w = ms.filter(won).length;
+  return { n: ms.length, w, rate: ms.length ? Math.round(w / ms.length * 100) : 0, streak, best, games, fear, prey };
+}
+
+// ---------- Sound ----------
+let ac;
+export function unlockAudio() { if (!db.sound) return; try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume(); } catch {} }
+function tone(f, t = .1, type = "square", vol = .07, to, delay = 0) {
+  if (!db.sound || !ac || ac.state !== "running") return;
+  const o = ac.createOscillator(), g = ac.createGain(), s = ac.currentTime + delay;
+  o.type = type; o.frequency.setValueAtTime(f, s); if (to) o.frequency.exponentialRampToValueAtTime(to, s + t);
+  g.gain.setValueAtTime(vol, s); g.gain.exponentialRampToValueAtTime(.0001, s + t);
+  o.connect(g).connect(ac.destination); o.start(s); o.stop(s + t + .02);
+}
+function noise(t, vol, freq) {
+  if (!db.sound || !ac || ac.state !== "running") return;
+  const b = ac.createBuffer(1, ac.sampleRate * t, ac.sampleRate), d = b.getChannelData(0);
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2;
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = b; f.type = "lowpass"; f.frequency.value = freq; g.gain.value = vol; s.connect(f).connect(g).connect(ac.destination); s.start();
+}
+const vib = p => { try { navigator.vibrate?.(p); } catch {} };
+export const sfx = {
+  tick: (f = 900) => tone(f, .035, "square", .05),
+  tap: () => tone(420, .05, "triangle", .12),
+  hit: (v = 1) => { noise(.07, Math.min(.35, .1 + v * .2), 2600); },
+  good: () => { tone(620, .09, "triangle", .15); tone(930, .14, "triangle", .15, 0, .08); },
+  bad: () => { tone(240, .28, "sawtooth", .08, 90); vib(80); },
+  coin: () => { tone(1250, .05, "square", .05); tone(1680, .16, "square", .05, 0, .05); },
+  boom: () => { noise(.9, .8, 700); tone(110, .7, "sine", .4, 30); vib([200, 60, 300]); },
+  crack: () => { noise(.2, .35, 4500); vib(30); },
+  hoof: () => noise(.04, .07, 900),
+  fanfare: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, .2, "triangle", .16, 0, i * .12)),
+};
+let lock;
+export async function keepAwake(on) { try { if (on) lock = await navigator.wakeLock?.request("screen"); else { await lock?.release(); lock = null; } } catch {} }
+
+// ---------- Kontext für ein laufendes Spiel ----------
+export function makeCtx(players, screen, stage, scoreBar) {
+  const cl = []; let dead = false;
+  const ctx = {
+    players, root: stage,
+    get dead() { return dead; },
+    kill() { if (dead) return; dead = true; cl.forEach(f => { try { f(); } catch {} }); },
+    cleanup: f => cl.push(f),
+    listen(t, ev, f, o) { t.addEventListener(ev, f, o); cl.push(() => t.removeEventListener(ev, f, o)); },
+    wait: ms => new Promise(r => { const id = setTimeout(() => dead || r(), ms); cl.push(() => clearTimeout(id)); }),
+    every(ms, f) { const id = setInterval(() => dead || f(), ms); cl.push(() => clearInterval(id)); return () => clearInterval(id); },
+    loop(f) {
+      let last = performance.now(), on = true;
+      const go = t => { if (!on || dead) return; const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; f(dt, t); requestAnimationFrame(go); };
+      requestAnimationFrame(go); return () => { on = false; };
+    },
+    canvas(parent = stage) {
+      const c = h("canvas"); parent.append(c);
+      const r = parent.getBoundingClientRect(), dpr = Math.min(3, window.devicePixelRatio || 1), W = 400, H = Math.round(400 * r.height / r.width);
+      c.width = r.width * dpr; c.height = r.height * dpr;
+      const g = c.getContext("2d"); g.scale(c.width / W, c.height / H);
+      return { c, g, W, H, on(ev, f) { ctx.listen(c, ev, e => { e.preventDefault(); if (ev === "pointerdown") try { c.setPointerCapture(e.pointerId); } catch {}
+        const b = c.getBoundingClientRect(); f((e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H, e); }); } };
+    },
+    scores(list) {
+      scoreBar.replaceChildren(...list.map(s => h("div", { class: (s.on ? "on " : "") + (s.out ? "out" : ""), style: { "--c": s.p.color } }, h("span", null, s.p.name), h("b", null, s.v))));
+    },
+    overlay(cls, ...kids) { const o = h("div", { class: "ov " + cls }, ...kids); stage.append(o); return o; },
+    handoff(p, text, btn = "Bin bereit") {
+      return new Promise(r => {
+        const o = ctx.overlay("full", h("div", { class: "big" }, p.emoji), h("h2", null, p.name), text && h("p", null, text),
+          h("button", { class: "btn pap", onclick: () => { sfx.tap(); o.remove(); r(); } }, btn));
+        o.style.setProperty("--c", p.color);
+      });
+    },
+    choice(title, text, opts, cls = "") {
+      return new Promise(r => {
+        const o = ctx.overlay(cls, h("h2", null, title), text && h("p", null, text),
+          ...opts.map(q => h("button", { class: "btn " + (q.cls || ""), onclick: () => { sfx.tap(); o.remove(); r(q.v); } }, q.t, q.s && h("small", null, q.s))));
+      });
+    },
+    async toast(text, kind = "", ms = 1100) { const t = h("div", { class: "toast " + kind }, text); stage.append(t); await ctx.wait(ms); t.remove(); },
+  };
+  return ctx;
+}
+// Punkte -> Rangfolge mit Gleichständen
+export function rankBy(players, score) {
+  const vals = [...new Set(players.map(p => score(p)))].sort((a, b) => b - a);
+  return vals.map(v => players.filter(p => score(p) === v).map(p => p.id));
+}
