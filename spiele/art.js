@@ -18,7 +18,7 @@ export function drawHorse(g, x, y, s, coat, silk, ph, { flip, fall, nr, shadow =
   const sh = sheet(coat, silk); if (!sh) return; const f = ((Math.floor(ph * N) % N) + N) % N, k = s * 100 / 182, [ax, ay] = ANCHOR[f];
   if (shadow) { g.fillStyle = `rgba(20,10,4,${.13 * shadow})`; for (const q of [1, .82, .6]) { g.beginPath(); g.ellipse(x, y, 66 * s * q, 8.5 * s * q, 0, 0, 7); g.fill(); } }
   g.save(); g.translate(x, y); if (flip) g.scale(-1, 1); if (fall) { g.translate(-10 * s, 6 * s); g.rotate(.34); } g.scale(k, k); g.imageSmoothingQuality = "high"; g.drawImage(sh, (f % 4) * CW, Math.floor(f / 4) * CH, CW, CH, -166, -207, CW, CH);
-  if (nr) { g.translate(ax - 166 - 11, ay - 207 + 2); if (flip) g.scale(-1, 1); g.font = "800 17px Alegreya, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#1a1210"; g.fillText(nr, 0, 0); } g.restore();
+  if (nr) { g.translate(ax - 166 - 11, ay - 207 + 2); if (flip) g.scale(-1, 1); g.font = "800 17px Barlow, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#1a1210"; g.fillText(nr, 0, 0); } g.restore();
 }
 export function tile(g, img, x, y, w, h, off = 0, tw = 256, th = 128) { if (!ok(img)) return; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); for (let yy = y; yy < y + h; yy += th) for (let xx = x - ((off % tw) + tw) % tw; xx < x + w; xx += tw) g.drawImage(img, xx, yy, tw + .5, th + .5); g.restore(); }
 // Glühbirnen als fertige Bildchen, spart Rechenzeit gegenüber echten Schatten

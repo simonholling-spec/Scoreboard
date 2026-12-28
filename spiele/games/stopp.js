@@ -10,7 +10,7 @@ const MODES = [
 ], score = d => d < .02 ? 15 : d < .06 ? 10 : d < .15 ? 7 : d < .3 ? 5 : d < .6 ? 3 : d < 1 ? 1 : 0;
 export const widgets = { clock: (q, done) => { // läuft komplett auf dem eigenen Handy, damit das Netz nichts verfälscht
   const m = MODES[q.m], el = h("div", { class: "col" }), go = async all => {
-    const num = h("div", { class: "disp", style: { fontSize: "92px", fontVariantNumeric: "tabular-nums" } }), sub = h("p", null, "Irgendwo ins Feld tippen zum Stoppen"), pad = h("div", { class: "clock" + (all ? " all" : "") }, h("div", { class: "disp", style: { fontSize: "28px", color: "#ffb13b" } }, "Ziel: " + f(m.z)), num, sub); el.replaceChildren(pad);
+    const num = h("div", { class: "disp", style: { fontSize: "92px", fontVariantNumeric: "tabular-nums" } }), sub = h("p", null, "Irgendwo ins Feld tippen zum Stoppen"), pad = h("div", { class: "clock" + (all ? " all" : "") }, h("div", { class: "disp", style: { fontSize: "28px", color: "#d4ff2a" } }, "Ziel: " + f(m.z)), num, sub); el.replaceChildren(pad);
     for (const c of ["3", "2", "1"]) { num.textContent = c; sfx.tick(); await new Promise(r => setTimeout(r, 480)); } const t0 = performance.now(), t = () => (performance.now() - t0) / 1000; let on = true;
     const tick = () => { if (!on || !el.isConnected) return; if (t() > 25) return stop(); num.textContent = m.s(t()) ? f((m.lie || m.v)(t())) : "? ? ?"; requestAnimationFrame(tick); }, stop = () => { if (!on) return; const x = t(); on = false; num.textContent = f(m.v(x)); sfx.tap(); sub.textContent = `${f(Math.abs(m.v(x) - m.z))} daneben`; setTimeout(() => done({ x, all }), 1300); }; pad.addEventListener("pointerdown", stop); tick();
   };

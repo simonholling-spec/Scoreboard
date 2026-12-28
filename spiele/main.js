@@ -2,9 +2,9 @@ import { h, db, save, replaceDb, valid, people, byId, addPlayer, record, h2h, st
 import { online, mount } from "./net.js";
 import { connect, onCrew, inCrew, createCrew, enterCrew, leaveCrew, getJson, newCode, openTable, closeTable, isOn, tables, ping } from "./crew.js";
 import { av, bild, chips, motiv } from "./bild.js";
-import { PANO } from "./pano.js";
+import { karte } from "./karte.js";
 import { SPIELE as G, SAELE, HAND, anzahl } from "./spiele.js";
-import { blatt, kachel, kurz } from "./blatt.js";
+import { blatt, kachel, kurz, PIC } from "./blatt.js";
 const app = document.getElementById("app"), ALT = { kurz: "Kurzschluss", reihen: "Zwei Reihen", turm: "Kneipenturm", cornhole: "Cornhole" };
 const game = id => G.find(g => g.id === id) || (ALT[id] ? { n: ALT[id] } : null), meta = game, chipsOf = id => byId(id)?.chips, mine = () => byId(db.me);
 let atHome = false;
@@ -25,12 +25,12 @@ function home() {
   if (inCrew() && !mine()) return whoAmI(home, null);
   const ps = people(), n = sel().length, open = inCrew() ? tables() : [], top = app.querySelector(".scroll")?.scrollTop, was = atHome, go = g => { unlockAudio(); sfx.tap(); seite(g); };
   show(h("div", { class: "scroll" },
-    h("div", { class: "pano" }, h("span", { svg: PANO, style: { display: "contents" } }), h("h1", null, "Kurze", h("br"), "Runde"), h("div", { class: "nav nacht" }, ib("bank", "Bank", () => bank()), inCrew() && ib("leute", "Eure Runde", crewPage), ib("pokal", "Statistik", () => board()), ib("rad", "Einstellungen", settings))),
-    h("div", { class: "crew" }, ps.map(p => h("button", { onclick: () => may(p) ? profile(p) : board() }, dot(av(p, 52), p), h("span", { class: "nm" }, p.name), chips(p.chips))), may() && h("button", { onclick: () => edit() }, h("span", { class: "neu" }, bild("plus")), h("span", null, "Neu"))),
+    h("div", { class: "kopf" }, h("h1", null, "Kurze", h("br"), h("span", null, "Runde")), h("div", { class: "ort" }, bild("leuchtturm"), "Ameland 26/27"), h("div", { class: "nav" }, ib("bank", "Bank", () => bank()), inCrew() && ib("leute", "Eure Runde", crewPage), ib("pokal", "Statistik", () => board()), ib("rad", "Einstellungen", settings))),
+    !!ps.length && h("div", { class: "crew" }, ps.map(p => h("button", { "aria-label": `${p.name}, ${fmt(p.chips)} Chips`, onclick: () => may(p) ? profile(p) : board() }, (k => { dot(k.querySelector(".av"), p); return k; })(karte(p)))), may() && ps.length < 6 && h("button", { "aria-label": "Neuer Spieler", onclick: () => edit() }, h("span", { class: "neu" }, bild("plus")))),
     open.map(t => h("button", { class: "banner", onclick: () => { unlockAudio(); joinRace(t.code); } }, byId(t.by) && av(byId(t.by), 46), h("span", { class: "grow" }, h("b", null, game(t.g)?.n), `${byId(t.by)?.name || "Jemand"} hat einen Tisch offen`), h("b", null, "Rein da"))),
-    !ps.length && [h("button", { class: "btn", onclick: truppe }, "Truppe anlegen", h("small", null, "alle sechs auf einmal, nur beim Admin")), online() && h("button", { class: "btn sec", onclick: crewPage }, "Mit Code beitreten", h("small", null, "wenn der Admin schon alles angelegt hat"))],
+    !ps.length && [h("button", { class: "btn", onclick: truppe }, "Kader anlegen", h("small", null, "alle sechs auf einmal, nur beim Admin")), online() && h("button", { class: "btn sec", onclick: crewPage }, "Mit Code beitreten", h("small", null, "wenn der Admin schon alles angelegt hat"))],
     ps.length > 1 && h("button", { class: "btn", onclick: () => go(pick(G.filter(g => !g.online && (n < 2 || g.nums.includes(n))))) }, "Überrasch uns", h("small", null, "ein zufälliges Spiel")),
-    SAELE.map(([k, t]) => h("section", { class: "saal" }, h("h2", null, t), h("div", { class: "wand" }, G.filter(g => g.s === k).map(g => kachel(g, "button", { onclick: () => go(g) }))))),
+    SAELE.map(([k, t]) => h("section", { class: "saal s-" + k }, h("h2", null, t), h("div", { class: "wand" }, G.filter(g => g.s === k).map(g => kachel(g, "button", { onclick: () => go(g) }))))),
     !inCrew() && online() && h("button", { class: "banner new", onclick: crewPage }, bild("leute", 40), h("span", { class: "grow" }, h("b", null, "Eigene Handys verbinden"), "Dann sieht jeder Chips, Bank und Statistik bei sich"))));
   atHome = true; if (was && top) app.querySelector(".scroll").scrollTop = top;
 }
@@ -63,7 +63,7 @@ function seite(g) { // Spielseite: Regeln, Spieler, Einsätze
     vs.replaceChildren(...(two ? [vsCard(cur[0], cur[1], g)] : [])); go.disabled = !ok;
     go.textContent = ok ? "Los geht's" : g.id === "korken" ? "2, 4 oder 6 Spieler wählen" : cur.length < g.nums[0] ? `Mindestens ${g.nums[0]} Spieler wählen` : `Höchstens ${g.nums.at(-1)} Spieler`;
   };
-  scr.append(...[h("div", { class: "titel" }, h("span", { class: "kachel", style: { backgroundImage: `url(kacheln/${g.id}.webp)` } }), h("div", { class: "grow" }, h("h1", null, g.n), h("p", null, HAND[g.hand]), h("p", { class: "mut" }, `${anzahl(g)}, ${g.t}`))), kurz(g), h("button", { class: "link", style: { alignSelf: "flex-start" }, onclick: () => blatt(g, app.firstChild) }, "Ausführlich erklären"),
+  scr.append(...[h("div", { class: "titel saal s-" + g.s }, bild(PIC[g.id]), h("h1", null, g.n), h("p", null, HAND[g.hand]), h("p", null, `${anzahl(g)}, ${g.t}`)), kurz(g), h("button", { class: "link", style: { alignSelf: "flex-start" }, onclick: () => blatt(g, app.firstChild) }, "Ausführlich erklären"),
     !g.online && h("h3", { style: { fontSize: "24px" } }, "Wer spielt um wie viel?"), !g.online && vs, !g.online && rows, !g.online && h("p", { class: "mut sm" }, "Tipp auf den Einsatz, um ihn zu ändern. Der Sieger kassiert von jedem höchstens so viel, wie er selbst gesetzt hat."),
     !g.online && people().some(p => !p.chips) && h("button", { class: "link", onclick: () => bank(() => seite(g)) }, "Keine Chips? Ab zur Bank"),
     g.net && h("div", { class: "row wrap", style: { justifyContent: "center", gap: "4px 14px" } }, !g.online && online() && h("button", { class: "link", onclick: () => host(g, false) }, "Mit eigenen Handys"), h("button", { class: "link", onclick: () => host(g, true) }, "Üben gegen Bots"))].filter(Boolean));
@@ -80,11 +80,12 @@ async function start(g, ps) {
     result(g, ps, r, record(g.id, r.ranking, bets));
   } catch (e) { console.error(e); if (ctx.dead) return; ctx.kill(); show(bar("Hoppla", home), h("div", { class: "mid" }, h("p", null, "Da ist etwas schiefgelaufen. Die Runde wird nicht gewertet."), h("button", { class: "btn", onclick: () => seite(g) }, "Nochmal"))); }
 }
+const werte = p => { const s = stats(p.id), n = Object.values(s.games).reduce((a, x) => a + x.n, 0), w = Object.values(s.games).reduce((a, x) => a + x.w, 0); return [["Spiele", n], ["Siege", w], ["Quote", n ? Math.round(w / n * 100) + "%" : "–"], ["Serie", s.streak]]; }; // Werte auf der großen Karte
 function result(g, ps, r, { delta }) {
   sfx.fanfare(); const draw = r.ranking.length === 1; let pos = 1; const rows = [];
   for (const grp of r.ranking) { for (const id of grp) { const p = byId(id), d = delta[id] || 0; rows.push(h("div", { class: "res" + (pos === 1 && !draw ? " w" : "") }, h("span", { class: "pos" }, pos), av(p), h("span", { class: "grow" }, h("b", null, p.name), r.detail?.[id] && h("div", { class: "sm" }, r.detail[id].replace(/^-/, "−").replace(/^(−?1) Punkte$/, "$1 Punkt")), h("div", { class: "sm" }, `Stand: ${fmt(p.chips)} Chips`)), d ? h("b", { class: d > 0 ? "plus" : "minus" }, chips(`${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`)) : null)); } pos += grp.length; }
   const w = r.ranking[0].map(i => byId(i).name).join(" & "), next = [...r.ranking].reverse().flat().map(byId); // Verlierer fängt an
-  show(h("div", { class: "scroll" }, h("h1", { class: "ctr", style: { fontSize: "44px", padding: "18px 0 4px" } }, draw ? "Unentschieden" : `${w} ${r.ranking[0].length > 1 ? "gewinnen" : "gewinnt"}!`), h("div", { class: "list" }, rows), ps.length === 2 && vsCard(ps[0], ps[1], g), db.trink && g.trink && h("p", { class: "ctr" }, h("b", null, "Hausregel: "), g.trink),
+  show(h("div", { class: "scroll" }, h("h1", { class: "ctr", style: { fontSize: "44px", padding: "18px 0 4px" } }, draw ? "Unentschieden" : `${w} ${r.ranking[0].length > 1 ? "gewinnen" : "gewinnt"}!`), !draw && r.ranking[0].length === 1 && karte(byId(r.ranking[0][0]), werte(byId(r.ranking[0][0]))), h("div", { class: "list" }, rows), ps.length === 2 && vsCard(ps[0], ps[1], g), db.trink && g.trink && h("p", { class: "ctr" }, h("b", null, "Hausregel: "), g.trink),
     h("button", { class: "btn", onclick: () => start(g, next) }, "Revanche", h("small", null, "gleiche Einsätze, der Letzte fängt an")), h("div", { class: "row" }, h("button", { class: "btn sec", onclick: () => seite(g) }, "Einsatz ändern"), h("button", { class: "btn sec", onclick: home }, "Anderes Spiel"))));
 }
 
@@ -175,8 +176,8 @@ function profile(p, vs) {
   if (!may(p)) return board();
   const s = stats(p.id), fav = Object.entries(s.games).sort((a, b) => b[1].n - a[1].n)[0], best = Object.entries(s.games).filter(x => x[1].n > 2).sort((a, b) => b[1].w / b[1].n - a[1].w / a[1].n)[0], others = people().filter(q => q !== p);
   show(bar(p.name, home, ib("stift", "Bearbeiten", () => edit(p, () => profile(p)))), h("div", { class: "scroll" },
-    h("div", { class: "row" }, av(p, 76), h("div", null, h("div", { class: "disp", style: { fontSize: "36px", color: "var(--akz)" } }, chips(p.chips)), h("div", { class: "mut sm" }, (b => `${fmt(b.buy)} gekauft, ${fmt(b.sell)} ausgezahlt, ${b.game >= 0 ? "+" : "−"}${fmt(Math.abs(b.game))} erspielt`)(bankOf(p.id))))),
-    h("div", { class: "kv" }, [[s.w, "Siege"], [s.rate + " %", "Quote"], [s.n, "Spiele"], [s.streak, "Serie jetzt"], [s.best, "längste Serie"], [fav ? game(fav[0])?.n || "–" : "–", "Lieblingsspiel"], [s.fear?.p.name || "–", "Angstgegner"], [s.prey?.p.name || "–", "Lieblingsopfer"], [best ? game(best[0])?.n || "–" : "–", "stärkstes Spiel"]].map(([v, l]) => h("div", null, h("b", { style: { fontSize: String(v).length > 7 ? "17px" : "" } }, v), l))),
+    h("div", { class: "row", style: { flexDirection: "column" } }, karte(p, werte(p)), h("div", null, h("div", { class: "mut sm" }, (b => `${fmt(b.buy)} gekauft, ${fmt(b.sell)} ausgezahlt, ${b.game >= 0 ? "+" : "−"}${fmt(Math.abs(b.game))} erspielt`)(bankOf(p.id))))),
+    h("div", { class: "kv" }, [[s.best, "längste Serie"], [fav ? game(fav[0])?.n || "–" : "–", "Lieblingsspiel"], [s.fear?.p.name || "–", "Angstgegner"], [s.prey?.p.name || "–", "Lieblingsopfer"], [best ? game(best[0])?.n || "–" : "–", "stärkstes Spiel"]].map(([v, l]) => h("div", null, h("b", { style: { fontSize: String(v).length > 7 ? "21px" : "" } }, v), l))),
     h("h3", { style: { fontSize: "22px" } }, "Eins gegen eins"), others.length ? h("div", { class: "list" }, others.map(q => { const x = h2h(p.id, q.id), n = x.w + x.l + x.d || 1, open = vs === q; return h("div", { class: "pl", style: { display: "block" } }, h("button", { class: "pick", style: { width: "100%" }, onclick: () => profile(p, open ? null : q) }, av(q), h("span", { class: "grow" }, h("span", { class: "row" }, h("span", { class: "nm grow" }, q.name), h("b", { class: "disp", style: { fontSize: "22px" } }, `${x.w} : ${x.l}`)), h("span", { class: "hb", style: { marginTop: "5px" } }, h("i", { style: { width: x.w / n * 100 + "%", background: p.color } }), h("i", { style: { width: x.d / n * 100 + "%", background: "#b9c9e2" } }), h("i", { style: { width: x.l / n * 100 + "%", background: q.color, marginLeft: "auto" } })))),
       open && h("div", { style: { padding: "8px 4px 2px 54px" } }, G.map(g => [g, h2h(p.id, q.id, g.id)]).filter(([, y]) => y.w + y.l + y.d).map(([g, y]) => h("div", { class: "row sm" }, h("span", { class: "grow" }, g.n), h("b", null, `${y.w} : ${y.l}${y.d ? ` (${y.d}x gleich)` : ""}`))), !(x.w + x.l + x.d) && h("span", { class: "sm mut" }, "Noch kein Duell"))); })) : h("p", { class: "mut" }, "Noch keine Gegner."), h("p", { class: "mut sm" }, "Bei mehr als zwei Spielern zählt jeder gegen jeden nach Platzierung.")));
 }
@@ -186,7 +187,7 @@ function settings() {
     h("div", { class: "how" }, h("p", null, inCrew() ? "Chips und Statistik sind für alle Handys in eurer Runde gespeichert." : "Konten und Statistik liegen nur auf diesem Handy. Verbindet eure Handys oder mach ab und zu ein Backup.")),
     h("button", { class: "btn", onclick: async () => { const f = new File([JSON.stringify(db)], `kurze-runde-${new Date().toISOString().slice(0, 10)}.json`, { type: "application/json" }); try { if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f] }); } catch (e) { if (e.name === "AbortError") return; } const a = h("a", { href: URL.createObjectURL(f), download: f.name }); a.click(); } }, "Backup sichern"), file, h("button", { class: "btn sec", onclick: () => file.click() }, "Backup laden"),
     h("button", { class: "btn sec", onclick: () => { if (db.matches.length && (!db.admin || isAdmin() || (alert("Das darf nur der Admin."), false)) && confirm(`Siege und Statistik ${inCrew() ? "für ALLE in der Runde " : ""}löschen? Chips und Bank bleiben unverändert.`)) { db.matches = []; db.players.forEach(p => { p.base = p.chips - db.bank.reduce((s, e) => s + (e.p === p.id ? e.a : 0), 0); }); save(); if (inCrew()) hooks.reset(); home(); } } }, "Statistik zurücksetzen"),
-    may() && !!fehlt().length && h("button", { class: "btn sec", onclick: () => { if (confirm(`${fehlt().map(x => x[0]).join(", ")} anlegen?`)) truppe(); } }, "Fehlende aus der Truppe anlegen"),
+    may() && !!fehlt().length && h("button", { class: "btn sec", onclick: () => { if (confirm(`${fehlt().map(x => x[0]).join(", ")} anlegen?`)) truppe(); } }, "Fehlende aus dem Kader anlegen"),
     h("div", { style: { display: "grid", gap: "8px" } }, h("h3", { style: { fontSize: "24px" } }, "Als App aufs Handy"), h("p", null, "iPhone: in Safari auf Teilen, dann „Zum Home-Bildschirm“. Android: im Chrome-Menü „App installieren“. Einmal mit Internet öffnen, danach geht das Spielen an einem Handy auch offline."), h("p", null, "Wichtig: erst installieren, dann Spieler anlegen. Die App hat auf dem iPhone einen eigenen Speicher."))));
 }
 

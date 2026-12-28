@@ -1,4 +1,4 @@
-// Alle Zeichnungen der App: Delfter Blau, mit Pinselstrich. Farben kommen über CSS-Variablen:
+// Alle Zeichnungen der App: kräftige Kontur, flache Flächen. Farben kommen über CSS-Variablen:
 // --i Tinte, --w Lasur, --l helle Lasur, --n Weiß, --o Oranje.
 const I = 'fill="var(--i,#14347c)" stroke="none"', W = 'fill="var(--w,#86a9da)"', L = 'fill="var(--l,#d2e1f3)"', N = 'fill="var(--n,#fbfdfc)"', O = 'fill="var(--o,#ff6a13)"', T = 'stroke-width="2"', dot = (x, y, r = 2.6) => `<circle cx="${x}" cy="${y}" r="${r}" ${I}/>`;
 const wave = (y, x = 8, n = 4) => `<path d="M${x} ${y}${"q5 -5 10 0t10 0".repeat(n)}" ${T}/>`;
@@ -84,13 +84,13 @@ export const bild = (n, size, cls = "") => { const s = document.createElement("s
 export const motiv = e => TIERE.includes(e) ? e : e === "bot" ? e : TIERE[[...String(e || "?")].reduce((a, c) => a + c.codePointAt(0), 0) % TIERE.length];
 // Für Canvas: Motiv als Bild mit festen Farben
 const cache = new Map();
-export function img(n, ink = "#14347c", o = {}) {
-  const k = n + ink + JSON.stringify(o); if (cache.has(k)) return cache.get(k); const v = { i: ink, w: "#86a9da", l: "#d2e1f3", n: "#fbfdfc", o: "#ff6a13", ...o };
+export function img(n, ink = "#0a1020", o = {}) {
+  const k = n + ink + JSON.stringify(o); if (cache.has(k)) return cache.get(k); const v = { i: ink, w: "#8ea4d4", l: "#dce5f8", n: "#fff", o: "#ff7a2e", ...o };
   const i = new Image(200, 200); i.src = "data:image/svg+xml;utf8," + encodeURIComponent(raw(n, 'width="200" height="200"').replace(/var\(--(\w+),(?:var\([^)]*\)|[^)]*)\)/g, (_, q) => v[q] || v.n)); cache.set(k, i); return i;
 }
 export const paint = (g, n, x, y, s, ink, o) => { const i = img(n, ink, o); if (i.complete && i.naturalWidth) g.drawImage(i, x - s / 2, y - s / 2, s, s); };
 
-// Spieler als Delfter Teller: Motiv auf Weiß, Rand in Spielerfarbe
+// Spieler als Wappen: Motiv auf Spielerfarbe
 export const av = (p, s) => { const e = bild(motiv(p?.emoji), s, "av"); e.style.setProperty("--c", p?.color || "#8a97ad"); return e; };
 export const zeichen = (x, s) => typeof x === "string" && M[x] ? bild(x, s) : String(x ?? "");
 export const chips = n => { const e = document.createElement("span"); e.className = "chips"; e.append(typeof n === "number" ? n.toLocaleString("de-DE") : n, bild("muenze")); return e; };

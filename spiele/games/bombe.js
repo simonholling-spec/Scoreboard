@@ -49,7 +49,7 @@ export async function play(ctx) {
         const nx = alive()[(alive().indexOf(cur) + 1) % alive().length];
         let done; const res = new Promise(r => done = r), can = !st.get(cur).u;
         box.replaceChildren(h("h2", { style: { fontSize: "32px" } }, `Rüber zu ${nx.name}!`),
-          h("button", { class: "btn", style: { width: "100%", maxWidth: "340px", fontSize: "30px", padding: "36px 10px", background: nx.color, boxShadow: `inset 0 0 0 3px ${nx.color},inset 0 0 0 5px #fff` }, onpointerup: () => done("pass") }, "Hab ihn!", h("small", null, `tippt ${nx.name}`)),
+          h("button", { class: "btn", style: { width: "100%", maxWidth: "340px", fontSize: "30px", padding: "36px 10px", background: nx.color }, onpointerup: () => done("pass") }, "Hab ihn!", h("small", null, `tippt ${nx.name}`)),
           can && h("button", { class: "btn red", style: { width: "100%", maxWidth: "340px" }, onclick: () => done("more") }, "Zocken", h("small", null, "Extra-Aufgabe für dein Schutzschild (nur einmal)")));
         const r = await Promise.race([res, bang]);
         if (r === "pass") { cur = nx; show(cur); sfx.tap(); break; } if (r === "boom") break; greedy = true;

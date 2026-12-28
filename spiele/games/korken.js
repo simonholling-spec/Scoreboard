@@ -26,7 +26,7 @@ export async function play(ctx) {
     cur.vx = vx * k; cur.vy = vy * k; cur = null; sfx.hit(1);
     done = () => {};
   });
-  const text = (t, x, y, size, col, rot) => { g.save(); g.translate(x, y); if (rot) g.rotate(Math.PI); g.font = `${size}px Sansita`; g.fillStyle = col; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, 0, 0); g.restore(); };
+  const text = (t, x, y, size, col, rot) => { g.save(); g.translate(x, y); if (rot) g.rotate(Math.PI); g.font = `${size}px Trikot`; g.fillStyle = col; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText(t, 0, 0); g.restore(); };
   function cap(c) {
     g.save(); g.translate(c.x, c.y); g.fillStyle = "rgba(0,0,0,.25)"; g.beginPath(); g.arc(2, 4, c.r, 0, 7); g.fill();
     g.fillStyle = c.gold ? "#ffd84a" : "#f3efe6"; g.beginPath();
