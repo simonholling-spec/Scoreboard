@@ -53,7 +53,7 @@ function edit(p, back = home, done) {
 const stakes = {}, amount = (p, ps) => ps.length === 2 ? Math.min(stakes.duel ?? 10, ps[0].chips, ps[1].chips) : Math.min(stakes[p.id] ?? 10, p.chips);
 const vsCard = (a, b, g) => { const s = h2h(a.id, b.id), t = g && h2h(a.id, b.id, g.id); return h("div", null, h("div", { class: "vs" }, av(a, 50), h("span", { class: "disp" }, `${s.w} : ${s.l}`), av(b, 50)), g && h("p", { class: "ctr mut sm" }, `Nur ${g.n}: ${t.w} : ${t.l}`)); };
 function seite(g) { // Spielseite: Regeln, Spieler, Einsätze
-  const rows = h("div", { class: "list" }), vs = h("div"), go = h("button", { class: "btn", style: { width: "100%" }, onclick: () => g.online ? host(g, false) : start(g, sel()) }), scr = h("div", { class: "scroll" });
+  const rows = h("div", { class: "list" }), vs = h("div"), go = h("button", { class: "btn", style: { width: "100%" }, onclick: () => g.online ? host(g, false) : freigabe(g, sel()) }), scr = h("div", { class: "scroll" });
   const upd = () => {
     const cur = sel(), ok = g.nums.includes(cur.length), two = cur.length === 2;
     rows.replaceChildren(...[people().map(p => { const on = cur.includes(p), max = two ? Math.min(...cur.map(q => q.chips)) : p.chips; return h("div", { class: "pl" + (on ? "" : " off") },
@@ -70,6 +70,31 @@ function seite(g) { // Spielseite: Regeln, Spieler, Einsätze
   if (g.online) { go.replaceChildren("Tisch aufmachen", h("small", null, "alle anderen steigen an ihrem Handy ein")); go.disabled = !online(); } else upd();
   show(bar("", home), scr, h("div", { class: "fuss" }, go));
 }
+// Ein Handy für alle: Jeder gibt seinen Einsatz mit seiner PIN frei, sonst könnte einer auf fremde Namen spielen.
+let frei = null; // gilt für Revanchen mit denselben Einsätzen, aber höchstens FRIST
+const FRIST = 20 * 60000;
+function freigabe(g, ps) {
+  const bets = Object.fromEntries(ps.map(p => [p.id, amount(p, ps)])), ok = new Set(ps.filter(p => !bets[p.id]).map(p => p.id)); let cur = null, pin = "", neu = null, err = "";
+  const kopf = h("div", { class: "frei" }), wer = h("div", { class: "ctr" }), feld = h("div", { class: "punkte" }), weiter = h("button", { class: "btn", style: { width: "100%" }, onclick: () => fertig() }), los = () => { frei = { ids: ps.map(p => p.id).sort().join(), bets, t: Date.now() }; start(g, ps.map(p => byId(p.id))); };
+  const next = () => { cur = ps.find(p => !ok.has(p.id))?.id; pin = ""; neu = null; err = ""; if (!cur) return los(); upd(); };
+  const pass = () => { ok.add(cur); sfx.coin(); next(); };
+  const fertig = () => {
+    const p = byId(cur); if (pin.length < 4) return; const x = pinHash(pin);
+    if (p.pin) { if (x === p.pin) return pass(); err = "Falsche PIN."; sfx.bad(); }
+    else if (neu == null) { neu = x; err = ""; }
+    else if (neu === x) { p.pin = x; save(); hooks.player(p); return pass(); } else { neu = null; err = "Die PINs waren nicht gleich. Nochmal von vorn."; sfx.bad(); }
+    pin = ""; upd();
+  };
+  const upd = () => {
+    const p = byId(cur); kopf.replaceChildren(...ps.map(q => h("button", { class: (q.id === cur ? "on" : "") + (ok.has(q.id) ? " ok" : ""), disabled: ok.has(q.id), "aria-label": `${q.name}${ok.has(q.id) ? ", bestätigt" : ""}`, onclick: () => { cur = q.id; pin = ""; neu = null; err = ""; upd(); } }, av(q, 46), h("span", null, ok.has(q.id) ? "✓" : q.name))));
+    wer.replaceChildren(h("h2", { style: { fontSize: "38px" } }, p.name), h("p", { style: { fontSize: "19px" } }, "setzt ", h("b", null, `${fmt(bets[cur])} Chips`)), h("p", { class: err ? "minus" : "mut" }, err || (p.pin ? "Mit deiner PIN bestätigen" : neu == null ? "Noch keine PIN. Denk dir eine aus, 4 bis 6 Ziffern" : "Neue PIN wiederholen")));
+    feld.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("i", { class: i < pin.length ? "an" : "" }))); weiter.disabled = pin.length < 4; weiter.textContent = p.pin || neu != null ? "Bestätigen" : "PIN festlegen";
+  };
+  const taste = t => h("button", { "aria-label": t === "⌫" ? "Löschen" : t, onclick: () => { unlockAudio(); pin = t === "⌫" ? pin.slice(0, -1) : (pin + t).slice(0, 6); err = ""; sfx.tick(700); const p = byId(cur); if (p.pin && pinHash(pin) === p.pin) return pass(); upd(); } }, t); // richtige PIN braucht kein Bestätigen
+  if (ps.every(p => ok.has(p.id))) return los();
+  show(bar("Einsätze bestätigen", () => seite(g)), h("div", { class: "scroll", style: { alignItems: "center", gap: "12px" } }, kopf, wer, feld, h("div", { class: "tk zahlen" }, ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(taste), h("span"), taste("0"), taste("⌫")), weiter)); next();
+}
+const revanche = (g, ps) => frei && Date.now() - frei.t < FRIST && frei.ids === ps.map(p => p.id).sort().join() && ps.every(p => amount(p, ps) <= frei.bets[p.id]) ? start(g, ps) : freigabe(g, ps);
 async function start(g, ps) {
   unlockAudio(); keepAwake(true); const bets = Object.fromEntries(ps.map(p => [p.id, amount(p, ps)]));
   const sb = h("div", { class: "sc" }), stage = h("div", { class: "stage" }); let ctx;
@@ -86,7 +111,7 @@ function result(g, ps, r, { delta }) {
   for (const grp of r.ranking) { for (const id of grp) { const p = byId(id), d = delta[id] || 0; rows.push(h("div", { class: "res" + (pos === 1 && !draw ? " w" : "") }, h("span", { class: "pos" }, pos), av(p), h("span", { class: "grow" }, h("b", null, p.name), r.detail?.[id] && h("div", { class: "sm" }, r.detail[id].replace(/^-/, "−").replace(/^(−?1) Punkte$/, "$1 Punkt")), h("div", { class: "sm" }, `Stand: ${fmt(p.chips)} Chips`)), d ? h("b", { class: d > 0 ? "plus" : "minus" }, chips(`${d > 0 ? "+" : "−"}${fmt(Math.abs(d))}`)) : null)); } pos += grp.length; }
   const w = r.ranking[0].map(i => byId(i).name).join(" & "), next = [...r.ranking].reverse().flat().map(byId); // Verlierer fängt an
   show(h("div", { class: "scroll" }, h("h1", { class: "ctr", style: { fontSize: "44px", padding: "18px 0 4px" } }, draw ? "Unentschieden" : `${w} ${r.ranking[0].length > 1 ? "gewinnen" : "gewinnt"}!`), !draw && r.ranking[0].length === 1 && karte(byId(r.ranking[0][0]), werte(byId(r.ranking[0][0]))), h("div", { class: "list" }, rows), ps.length === 2 && vsCard(ps[0], ps[1], g), db.trink && g.trink && h("p", { class: "ctr" }, h("b", null, "Hausregel: "), g.trink),
-    h("button", { class: "btn", onclick: () => start(g, next) }, "Revanche", h("small", null, "gleiche Einsätze, der Letzte fängt an")), h("div", { class: "row" }, h("button", { class: "btn sec", onclick: () => seite(g) }, "Einsatz ändern"), h("button", { class: "btn sec", onclick: home }, "Anderes Spiel"))));
+    h("button", { class: "btn", onclick: () => revanche(g, next) }, "Revanche", h("small", null, "gleiche Einsätze, der Letzte fängt an")), h("div", { class: "row" }, h("button", { class: "btn sec", onclick: () => seite(g) }, "Einsatz ändern"), h("button", { class: "btn sec", onclick: home }, "Anderes Spiel"))));
 }
 
 // ---------- Spiele am eigenen Handy ----------

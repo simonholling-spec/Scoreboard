@@ -132,3 +132,7 @@ h1,h2,h3,.disp{font-family:var(--disp);font-weight:400;line-height:1;text-transf
 .chipbar{position:absolute;left:50%;bottom:calc(20px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#fff;color:var(--ink);font:400 27px/1.1 var(--disp);padding:15px 26px;border-radius:3px;z-index:40;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.45);pointer-events:none;width:max-content;max-width:90%}.chipbar.up{background:var(--o);color:var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.45)}.chipbar small{display:block;font:500 15px Barlow}
 @media (prefers-reduced-motion:reduce){.toast,.wob,.shock,.tisch.sc-shock .ta{animation:none}}
 .ov.full .av{box-shadow:0 0 0 6px #fff}
+/* Einsätze per PIN freigeben */
+.frei{display:flex;justify-content:center;gap:4px;width:100%}.frei button{flex:1;min-width:0;max-width:70px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0;font-size:13px;font-weight:700;border-bottom:4px solid transparent}.frei span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.frei .on{border-color:var(--o)}.frei .ok{color:var(--gut)}.frei .ok .av{opacity:.45}
+.punkte{display:flex;gap:14px;height:18px}.punkte i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--mut)}.punkte .an{background:var(--o);box-shadow:none}
+.zahlen{gap:7px}.zahlen button{aspect-ratio:auto;height:clamp(42px,8vh,58px);font-size:28px}
