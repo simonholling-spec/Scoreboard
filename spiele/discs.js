@@ -1,12 +1,12 @@
 // Kleine Physik für rutschende Scheiben (Kronkorken, Säckchen).
-export function stepDiscs(ds, dt, {friction = 500, bounce = .92, pins = [], onHit} = {}) {
+export function stepDiscs(ds, dt, {friction = 500, bounce = .92, pins = [], segs = [], onHit} = {}) {
   const n = 4, h = dt / n;
   for (let s = 0; s < n; s++) {
     for (const d of ds) {
       const sp = Math.hypot(d.vx, d.vy);
       if (!sp) continue;
       d.x += d.vx * h; d.y += d.vy * h;
-      const k = Math.max(0, sp - friction * h) / sp;
+      const k = Math.max(0, sp - (d.fr ?? friction) * h) / sp;
       d.vx *= k; d.vy *= k;
     }
     for (let i = 0; i < ds.length; i++) {
@@ -17,6 +17,13 @@ export function stepDiscs(ds, dt, {friction = 500, bounce = .92, pins = [], onHi
         const nx = dx / m, ny = dy / m, v = a.vx * nx + a.vy * ny;
         a.x += nx * o; a.y += ny * o;
         if (v < 0) { a.vx -= (1 + bounce) * v * nx; a.vy -= (1 + bounce) * v * ny; onHit?.(-v); }
+      }
+      for (const w of segs) { // Bande oder Balken: x1,y1 bis x2,y2 mit Dicke r, optional sich drehend (om um cx,cy)
+        const ex = w.x2 - w.x1, ey = w.y2 - w.y1, q = Math.max(0, Math.min(1, ((a.x - w.x1) * ex + (a.y - w.y1) * ey) / (ex * ex + ey * ey || 1))), px = w.x1 + ex * q, py = w.y1 + ey * q, dx = a.x - px, dy = a.y - py, m = Math.hypot(dx, dy) || .01, o = a.r + w.r - m;
+        if (o <= 0) continue;
+        const nx = dx / m, ny = dy / m, sx = w.om ? -w.om * (py - w.cy) : 0, sy = w.om ? w.om * (px - w.cx) : 0, v = (a.vx - sx) * nx + (a.vy - sy) * ny, e = w.b ?? .72;
+        a.x += nx * o; a.y += ny * o;
+        if (v < 0) { a.vx -= (1 + e) * v * nx; a.vy -= (1 + e) * v * ny; onHit?.(-v); }
       }
       for (let j = i + 1; j < ds.length; j++) {
         const b = ds[j], dx = b.x - a.x, dy = b.y - a.y, m = Math.hypot(dx, dy) || .01, o = a.r + b.r - m;

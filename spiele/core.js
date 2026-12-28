@@ -1,4 +1,5 @@
 // Gemeinsame Bausteine: DOM-Helfer, Speicher, Statistik, Sound.
+import { av, bild, zeichen, TIERE } from "./bild.js";
 export function h(tag, props, ...kids) {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props || {})) {
@@ -19,7 +20,7 @@ export const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--)
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 export const fmt = n => n.toLocaleString("de-DE");
 export const COLORS = ["#ffc531", "#ff6b4a", "#5fdca4", "#59b8ff", "#ff8fc0", "#b99bff", "#ff9a3b", "#d6e34f"];
-export const EMOJIS = ["😎", "🦊", "🐻", "🐸", "🦁", "🐷", "🐙", "🦈", "🐔", "🦄", "🤠", "👻", "🤖", "👽", "🍺", "🍕", "🌶️", "🔥", "⚓", "🎯", "🥨", "🦆", "🐺", "🧔"];
+export const MOTIVE = TIERE;
 
 // ---------- Speicher ----------
 const KEY = "kurze-runde";
@@ -58,8 +59,8 @@ export const bankOf = id => { const o = { buy: 0, sell: 0 }; for (const e of db.
 export const pinHash = t => { let x = 2166136261; for (const c of "kurze-runde:" + t) x = Math.imul(x ^ c.charCodeAt(0), 16777619) >>> 0; return x.toString(36); };
 // Freie Einsatzwahl als Fenster
 export function stakePicker(root, { title, max, now, note, done }) {
-  let v = clamp(now, 0, max); const d = h("div", { class: "disp", style: { fontSize: "76px", color: "#ffc531" } }), set = f => () => { v = clamp(f(), 0, max); d.textContent = fmt(v); sfx.tap(); }, B = (t, f, c = "sec") => h("button", { class: "btn " + c, style: { padding: "14px 4px", flex: 1, fontSize: "19px" }, onclick: set(f) }, t); d.textContent = fmt(v);
-  const o = h("div", { class: "ov", style: { zIndex: 50 } }, h("h2", { style: { fontSize: "28px" } }, title), d, h("p", null, note || `${fmt(max)} Chips verfügbar`), h("div", { class: "col", style: { maxWidth: "340px" } }, h("div", { class: "row", style: { width: "100%" } }, B("−50", () => v - 50), B("−10", () => v - 10), B("−1", () => v - 1)), h("div", { class: "row", style: { width: "100%" } }, B("+1", () => v + 1), B("+10", () => v + 10), B("+50", () => v + 50)), h("div", { class: "row", style: { width: "100%" } }, B("0", () => 0), B("Hälfte", () => Math.floor(max / 2)), B("All in", () => max, "red")), h("button", { class: "btn", style: { width: "100%" }, onclick: () => { o.remove(); sfx.coin(); done(v); } }, "Übernehmen"))); root.append(o);
+  let v = clamp(now, 0, max); const d = h("div", { class: "disp", style: { fontSize: "76px", color: "var(--akz)" } }), set = f => () => { v = clamp(f(), 0, max); d.textContent = fmt(v); sfx.tap(); }, B = (t, f, c = "sec") => h("button", { class: "btn " + c, style: { padding: "14px 4px", flex: 1, fontSize: "19px" }, onclick: set(f) }, t); d.textContent = fmt(v);
+  const o = h("div", { class: "ov nacht", style: { zIndex: 50 } }, h("h2", { style: { fontSize: "28px" } }, title), d, h("p", null, note || `${fmt(max)} Chips verfügbar`), h("div", { class: "col", style: { maxWidth: "340px" } }, h("div", { class: "row", style: { width: "100%" } }, B("−50", () => v - 50), B("−10", () => v - 10), B("−1", () => v - 1)), h("div", { class: "row", style: { width: "100%" } }, B("+1", () => v + 1), B("+10", () => v + 10), B("+50", () => v + 50)), h("div", { class: "row", style: { width: "100%" } }, B("0", () => 0), B("Hälfte", () => Math.floor(max / 2)), B("All in", () => max, "red")), h("button", { class: "btn", style: { width: "100%" }, onclick: () => { o.remove(); sfx.coin(); done(v); } }, "Übernehmen"))); root.append(o);
 }
 const place = (m, id) => m.r.findIndex(g => g.includes(id));
 export function h2h(a, b, game) {
@@ -127,16 +128,17 @@ export async function keepAwake(on) { try { if (on) lock = await navigator.wakeL
 export function makeCtx(players, screen, stage, scoreBar) {
   const cl = []; let dead = false;
   const ctx = {
-    players, root: stage,
+    players, root: stage, paused: false,
     get dead() { return dead; },
     kill() { if (dead) return; dead = true; cl.forEach(f => { try { f(); } catch {} }); },
     cleanup: f => cl.push(f),
     listen(t, ev, f, o) { t.addEventListener(ev, f, o); cl.push(() => t.removeEventListener(ev, f, o)); },
-    wait: ms => new Promise(r => { const id = setTimeout(() => dead || r(), ms); cl.push(() => clearTimeout(id)); }),
-    every(ms, f) { const id = setInterval(() => dead || f(), ms); cl.push(() => clearInterval(id)); return () => clearInterval(id); },
+    wait: ms => new Promise(r => { // zählt nur, solange nicht pausiert ist
+      let left = ms, t = performance.now(), id; const go = () => { const n = performance.now(); if (!ctx.paused) left -= n - t; t = n; if (dead) return; if (left <= 1) return r(); id = setTimeout(go, ctx.paused ? 120 : Math.min(left, 250)); }; id = setTimeout(go, Math.min(left, 250)); cl.push(() => clearTimeout(id)); }),
+    every(ms, f) { const id = setInterval(() => dead || ctx.paused || f(), ms); cl.push(() => clearInterval(id)); return () => clearInterval(id); },
     loop(f) {
       let last = performance.now(), on = true;
-      const go = t => { if (!on || dead) return; const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; f(dt, t); requestAnimationFrame(go); };
+      const go = t => { if (!on || dead) return; const dt = Math.min(.05, Math.max(0, (t - last) / 1000)); last = t; if (!ctx.paused) f(dt, t); requestAnimationFrame(go); };
       requestAnimationFrame(go); return () => { on = false; };
     },
     canvas(parent = stage) {
@@ -148,20 +150,21 @@ export function makeCtx(players, screen, stage, scoreBar) {
         const b = c.getBoundingClientRect(); f((e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * H, e); }); } };
     },
     scores(list) {
-      scoreBar.replaceChildren(...list.map(s => h("div", { class: (s.on ? "on " : "") + (s.out ? "out" : ""), style: { "--c": s.p.color } }, h("span", null, s.p.name), h("b", null, s.v))));
+      scoreBar.replaceChildren(...list.map(s => h("div", { class: (s.on ? "on " : "") + (s.out ? "out" : ""), style: { "--c": s.p.color } }, h("span", null, s.p.name), h("b", null, zeichen(s.v, 20), s.i && bild(s.i, 17)))));
     },
     overlay(cls, ...kids) { const o = h("div", { class: "ov " + cls }, ...kids); stage.append(o); return o; },
     handoff(p, text, btn = "Bin bereit") {
       return new Promise(r => {
-        const o = ctx.overlay("full", h("div", { class: "big" }, p.emoji), h("h2", null, p.name), text && h("p", null, text),
+        const o = ctx.overlay("full", av(p, 132), h("h2", null, p.name), text && h("p", null, text),
           h("button", { class: "btn pap", onclick: () => { sfx.tap(); o.remove(); r(); } }, btn));
         o.style.setProperty("--c", p.color);
       });
     },
-    choice(title, text, opts, cls = "") {
+    big: (x, s = 96) => h("div", { class: "big" }, zeichen(x, s)),
+    choice(title, text, opts, cls = "", pic) {
       return new Promise(r => {
-        const o = ctx.overlay(cls, h("h2", null, title), text && h("p", null, text),
-          ...opts.map(q => h("button", { class: "btn " + (q.cls || ""), onclick: () => { sfx.tap(); o.remove(); r(q.v); } }, q.t, q.s && h("small", null, q.s))));
+        const o = ctx.overlay(cls, pic && ctx.big(pic), h("h2", null, title), text && h("p", null, text),
+          ...opts.map(q => h("button", { class: "btn " + (q.cls || "") + (q.p ? " mitbild" : ""), onclick: () => { sfx.tap(); o.remove(); r(q.v); } }, q.p && av(q.p, 38), q.t, q.s && h("small", null, q.s))));
       });
     },
     async toast(text, kind = "", ms = 1100) { const t = h("div", { class: "toast " + kind }, text); stage.append(t); await ctx.wait(ms); t.remove(); },

@@ -1,24 +1,30 @@
 // Kirmes-Rennen wie am Fahrgeschäft: Kugel hochrollen, Loch treffen, Pferd rückt 1 bis 3 Felder vor.
 import { h, sfx, rnd, clamp, organ, bell, speak, unlockAudio } from "../core.js";
 import { BaseHost, groups } from "../net.js";
+import { av } from "../bild.js";
 import { drawHorse, COATS, tex, tile, bulb, brass, canvas, artReady } from "../art.js";
-export const title = "Kirmes-Rennen", rules = ["Kugel anfassen, Schwung holen und über die Linie rollen lassen. Dein Tempo entscheidet, wie weit sie kommt.", "Ins Loch fällt sie nur, wenn sie dort fast ausgerollt ist. Zu fest: Sie landet hinten in der Rinne. Zu schwach: Sie rollt zurück.", "Vorn gibt's 1, in der Mitte 2, ganz hinten 3 Felder. Je weiter hinten, desto kniffliger.", "Die Kugel kommt jedes Mal woanders zurück. Neu zielen! Wer zuerst im Ziel ist, gewinnt."];
-export const GOAL = 20;
+export const title = "Kirmes-Rennen", rules = ["Mit einem Finger auf der Bahn lenkst du den Pfeil.", "Mit dem anderen hältst du den Knopf. Die Stärke pendelt hoch und runter, beim Loslassen rollt die Kugel.", "Gerade in der Mitte gibt's 1 Feld, seitlich 2, ganz außen 3.", "Zu fest? Dann prallt sie oben ab und kann auf dem Rückweg noch reinfallen. Wer zuerst im Ziel ist, gewinnt."];
+export const GOAL = 15;
 
-// ---------- Kugelbahn (Maße in Bahn-Einheiten: 352 breit, 340 hoch, unten die Abwurfzone, ganz oben die Rinne) ----------
-// Die Bahn steigt an. Eine Kugel fällt nur ins Loch, wenn sie dort fast ausgerollt ist. Zu fest: Rinne. Zu schwach: rollt zurück.
-export const LANE = { w: 352, h: 340, r: 11, line: 266, home: 306, gut: 21 }, GRAV = 300, CAP = [0, 68, 88, 118]; // Höchsttempo zum Einlochen je Wert
-export const HOLES = [[44, 206, 17, 1], [110, 206, 17, 1], [176, 206, 17, 1], [242, 206, 17, 1], [308, 206, 17, 1], [77, 141, 16, 2], [143, 141, 16, 2], [209, 141, 16, 2], [275, 141, 16, 2], [110, 74, 16.5, 3], [176, 74, 16.5, 3], [242, 74, 16.5, 3]].map(([x, y, r, v]) => ({ x, y, r, v }));
-export function roll(b, dt) { // liefert: null, Lochobjekt, "over" (Rinne) oder "back" (zurückgerollt)
+// ---------- Kugelbahn (Maße in Bahn-Einheiten: 352 breit, 340 hoch, unten der Abschuss, oben die Bande) ----------
+// Die Bahn steigt an. Zu fest: Die Kugel springt über das Loch, prallt oben ab und kann auf dem Rückweg noch von oben hineinfallen.
+export const LANE = { w: 352, h: 340, r: 11, line: 272, home: 296, gut: 26 }, GRAV = 300, SWING = 1.5, CAP = [0, 88, 90, 104], DOWN = 150; // Höchsttempo zum Einlochen, hoch und zurück
+export const HOLES = [[176, 206, 16, 1], [176, 122, 16, 1], [96, 166, 16, 2], [256, 166, 16, 2], [36, 96, 16.5, 3], [316, 96, 16.5, 3]].map(([x, y, r, v]) => ({ x, y, r, v }));
+export const PINS = [[136, 84], [216, 84], [176, 62], [70, 62], [282, 62], [136, 206], [216, 206], [128, 132], [224, 132]].map(([x, y]) => ({ x, y, r: 4 }));
+export function roll(b, dt) { // liefert: null, Lochobjekt oder "back"
   for (let i = 0; i < 4; i++) {
-    const d = dt / 4; b.vy += GRAV * d; b.x += b.vx * d; b.y += b.vy * d; b.top = Math.min(b.top ?? 999, b.y);
-    if (b.x < LANE.r) { b.x = LANE.r; b.vx = Math.abs(b.vx) * .55; } if (b.x > LANE.w - LANE.r) { b.x = LANE.w - LANE.r; b.vx = -Math.abs(b.vx) * .55; } if (b.y < LANE.gut) return "over";
-    for (const o of HOLES) { const m = Math.hypot(b.x - o.x, b.y - o.y), sp = Math.hypot(b.vx, b.vy); if (m < o.r + 4) b.near = o; if (m < o.r - 2) { if (sp < CAP[o.v]) return o; b.lip = 1; b.vx += (o.x - b.x) * 9 * d; b.vy *= 1 - .5 * d; } }
-    if (b.vy > 0 && b.y > LANE.home) return "back";
+    const d = dt / 4; b.vy += GRAV * d; b.x += b.vx * d; b.y += b.vy * d; b.top = Math.min(b.top ?? 999, b.y); b.hit = 0;
+    if (b.x < LANE.r) { b.x = LANE.r; b.vx = Math.abs(b.vx) * .6; b.hit = 1; } if (b.x > LANE.w - LANE.r) { b.x = LANE.w - LANE.r; b.vx = -Math.abs(b.vx) * .6; b.hit = 1; }
+    if (b.y < LANE.gut + LANE.r && b.vy < 0) { b.y = LANE.gut + LANE.r; b.vy = -b.vy * .45; b.vx += (Math.random() - .5) * 150; b.wall = b.hit = 1; }
+    for (const p of PINS) { const dx = b.x - p.x, dy = b.y - p.y, m = Math.hypot(dx, dy) || .01, o = LANE.r + p.r - m; if (o <= 0) continue; const nx = dx / m, ny = dy / m, v = b.vx * nx + b.vy * ny; b.x += nx * o; b.y += ny * o; if (v < 0) { b.vx -= 1.55 * v * nx; b.vy -= 1.55 * v * ny; b.hit = 1; } }
+    for (const o of HOLES) { const m = Math.hypot(b.x - o.x, b.y - o.y), sp = Math.hypot(b.vx, b.vy); if (m < o.r + 4) b.near = o; if (m < o.r - 2) { if (sp < (b.vy > 0 ? DOWN : CAP[o.v])) { o.down = b.vy > 0; return o; } b.lip = 1; b.vx += (o.x - b.x) * 7 * d; b.vy *= 1 - .5 * d; } }
+    if (b.vy > 0 && b.y > LANE.home + 4) return "back";
   }
   return null;
 }
-export const launch = (vx, vy) => { const sp = Math.hypot(vx, vy), v = Math.min(50 + sp * .185, 560), a = Math.atan2(vx, -vy); return { vx: Math.sin(a) * v, vy: -Math.cos(a) * v, top: 999, near: null, lip: 0 }; };
+// Stärke 0 bis 1 pendelt, solange man hält. a = Richtung in Radiant, 0 ist geradeaus.
+export const power = t => { const k = (t / SWING * 2) % 2; return k < 1 ? k : 2 - k; }, speed = p => 205 + p * 215;
+export const launch = (a, p) => { const v = speed(p); return { vx: Math.sin(a) * v, vy: -Math.cos(a) * v, top: 999, near: null, lip: 0, wall: 0 }; };
 
 export class Host extends BaseHost {
   begin() {
@@ -42,7 +48,7 @@ export class Host extends BaseHost {
   tick(dt, n) {
     const s = this.s; if (s.ph !== "race") return;
     if (this.go > 0) { this.go -= dt; if (this.go <= 0) { this.say("Und ab geht die wilde Fahrt!", true); this.pub(); } }
-    else if (!this.over) for (const [id, b] of Object.entries(this.bots)) if ((b.t -= dt) <= 0) { b.t = rnd(2.8, 4.4) / b.f; const q = Math.random(); this.move(id, q < .47 ? 0 : q < .75 ? 1 : q < .92 ? 2 : 3); }
+    else if (!this.over) for (const [id, b] of Object.entries(this.bots)) if ((b.t -= dt) <= 0) { b.t = rnd(3.4, 5) / b.f; const q = Math.random(); this.move(id, q < .5 ? 0 : q < .69 ? 1 : q < .9 ? 2 : 3); }
     if (n - this.lp > (this.go > 0 ? 250 : 900)) { this.lp = n; this.pub(); }
     if (this.over && n - this.over > 3200) { const g = groups(this.pos); s.pos = this.pos; s.rk = g.map(x => x.join(",")); s.ph = "res"; this.push(); this.finish(g, this.players()); }
   }
@@ -73,7 +79,7 @@ function booth({ W, HH, LT, LH, TB, BT, BB, X, Y, x0, x1, fw, ids, goal, k, me, 
     for (let q = 0; q <= goal; q++) { g.fillStyle = q % 5 ? "rgba(255,248,220,.45)" : "rgba(255,248,220,.95)"; g.fillRect(x0 + q * fw - .5, gy - (q % 5 ? 4 : 7), q % 5 ? .8 : 1.4, q % 5 ? 3 : 6); }
     for (let a = 0; a < 6; a++) for (let q = 0; q < 2; q++) { g.fillStyle = (a + q) % 2 ? "#17110e" : "#f3ead4"; g.fillRect(x1 + q * 5, y + a * LH / 6, 5, LH / 6 + .3); } g.fillStyle = lin(x1, 0, x1 + 10, 0, [[0, "rgba(0,0,0,.35)"], [.4, "rgba(255,255,255,.15)"], [1, "rgba(0,0,0,.45)"]]); g.fillRect(x1, y, 10, LH); g.fillStyle = "rgba(0,0,0,.55)"; g.fillRect(8, y + LH - 1.2, W - 16, 1.2); g.fillStyle = "rgba(255,255,220,.28)"; g.fillRect(8, y + LH - 2.2, W - 16, 1);
     const P = Pn(id), r = Math.min(10.5, LH * .3), cy = y + LH * .4; soft("rgba(0,0,0,.6)", 3, 0, 1.5, () => { g.fillStyle = brass(g, 10, cy - r, 34, cy + r); g.beginPath(); g.arc(22, cy, r + 2, 0, 7); g.fill(); }); g.fillStyle = P?.color || "#fff"; g.beginPath(); g.arc(22, cy, r, 0, 7); g.fill(); const q = g.createRadialGradient(19, cy - r * .5, 1, 22, cy, r); q.addColorStop(0, "rgba(255,255,255,.65)"); q.addColorStop(.5, "rgba(255,255,255,.05)"); q.addColorStop(1, "rgba(0,0,0,.3)"); g.fillStyle = q; g.beginPath(); g.arc(22, cy, r, 0, 7); g.fill(); g.fillStyle = "#20100a"; g.font = `${r * 1.3}px Rye`; g.fillText(i + 1, 22, cy + .5);
-    g.font = `800 ${Math.min(11, LH * .3)}px Figtree`; g.textAlign = "right"; g.fillStyle = "rgba(0,0,0,.7)"; g.fillText(P?.name || "", x1 - 4.2, y + LH * .24 + 1); g.fillStyle = "#fff3d2"; g.fillText(P?.name || "", x1 - 5, y + LH * .24); g.textAlign = "center";
+    g.font = `800 ${Math.min(11, LH * .3)}px Alegreya`; g.textAlign = "right"; g.fillStyle = "rgba(0,0,0,.7)"; g.fillText(P?.name || "", x1 - 4.2, y + LH * .24 + 1); g.fillStyle = "#fff3d2"; g.fillText(P?.name || "", x1 - 5, y + LH * .24); g.textAlign = "center";
   });
   frame(8, LT, W - 16, LH * n, 5, 3); hair(5.6, LT - 2.4, W - 11.2, LH * n + 4.8);
   // Anzeigetafel
@@ -82,7 +88,8 @@ function booth({ W, HH, LT, LH, TB, BT, BB, X, Y, x0, x1, fw, ids, goal, k, me, 
   const bh = BB - BT + 6; g.save(); g.beginPath(); g.roundRect(24, BT - 4, W - 48, bh, 10); g.clip(); if (tex.lane.naturalWidth) g.drawImage(tex.lane, 24, BT - 4, W - 48, bh); else { g.fillStyle = "#b5763c"; g.fillRect(24, BT - 4, W - 48, bh); }
   g.fillStyle = lin(24, 0, 40, 0, [[0, "rgba(20,5,0,.75)"], [1, "rgba(20,5,0,0)"]]); g.fillRect(24, BT - 4, 16, bh); g.fillStyle = lin(W - 24, 0, W - 36, 0, [[0, "rgba(20,5,0,.55)"], [1, "rgba(20,5,0,0)"]]); g.fillRect(W - 40, BT - 4, 16, bh); g.fillStyle = lin(0, BT, 0, BT + 24, [[0, "rgba(20,5,0,.8)"], [1, "rgba(20,5,0,0)"]]); g.fillRect(24, BT - 4, W - 48, 28);
   const sy = Y(LANE.line), gy = Y(LANE.gut); g.fillStyle = lin(0, sy, 0, BB + 2, [[0, "rgba(25,8,0,.42)"], [1, "rgba(25,8,0,.16)"]]); g.fillRect(24, sy, W - 48, BB - sy + 4); g.fillStyle = brass(g, 24, sy - 2, 70, sy + 2); g.fillRect(24, sy - 1.6, W - 48, 3.2); g.fillStyle = "rgba(0,0,0,.45)"; g.fillRect(24, sy + 1.6, W - 48, 1.5);
-  g.fillStyle = lin(0, BT - 4, 0, gy, [[0, "#070201"], [.7, "#1c0c05"], [1, "#3a1c0b"]]); g.fillRect(24, BT - 4, W - 48, gy - BT + 4); g.fillStyle = brass(g, 24, gy - 2, 70, gy + 2); g.fillRect(24, gy - 1.2, W - 48, 2.6);
+  g.fillStyle = lin(0, BT - 4, 0, gy, [[0, "#3d0707"], [.45, "#c23028"], [1, "#7a1212"]]); g.fillRect(24, BT - 4, W - 48, gy - BT + 4); g.fillStyle = brass(g, 24, gy - 2, 70, gy + 2); g.fillRect(24, gy - 1.2, W - 48, 2.6);
+  for (const p of PINS) { const x = X(p.x), y = Y(p.y); soft("rgba(20,5,0,.8)", 4, 2, 3, () => { g.fillStyle = brass(g, x - 5, y - 5, x + 5, y + 5); g.beginPath(); g.arc(x, y, p.r + .6, 0, 7); g.fill(); }); g.fillStyle = "rgba(255,255,240,.8)"; g.beginPath(); g.arc(x - 1.4, y - 1.6, 1.2, 0, 7); g.fill(); }
   for (const q of HOLES) { const x = X(q.x), y = Y(q.y) + q.r + 6, z = g.createLinearGradient(0, y, 0, y + 14); z.addColorStop(0, "rgba(255,220,160,.16)"); z.addColorStop(1, "rgba(255,220,160,0)"); g.fillStyle = z; g.fillRect(x - q.r * .7, y, q.r * 1.4, 14); } g.restore(); frame(24, BT - 4, W - 48, bh, 6, 10); hair(21, BT - 7, W - 42, bh + 6, 12);
   // Löcher: Emaille-Ring, Messingkante, Tiefe
   for (const o of HOLES) {
@@ -100,18 +107,18 @@ export function view({ room, scr, bar, S, Pn, isHost, H, me, dead }) {
   let shown = "", raf;
   function render(s) { const v = s.ph + s.r; if (shown === v) return; shown = v; if (s.ph === "race") race(s); if (s.ph === "res") result(s); }
   function race(s) {
-    unlockAudio(); if (isHost) organ(true); const ids = Object.values(s.ids), n = ids.length, st = h("div", { class: "stage" }), c = h("canvas"); st.append(c); scr.replaceChildren(bar("Kirmes-Rennen", h("b", null, ids.includes(me()) ? `Nr. ${ids.indexOf(me()) + 1}` : "Zuschauer")), st);
+    unlockAudio(); if (isHost) organ(true); const ids = Object.values(s.ids), n = ids.length, st = h("div", { class: "stage" }), c = h("canvas"), fill = h("i"), hb = h("button", { class: "hold" }, fill, h("span", null, "Halten")); st.append(c, hb); scr.replaceChildren(bar("Kirmes-Rennen", h("b", null, ids.includes(me()) ? `Nr. ${ids.indexOf(me()) + 1}` : "Zuschauer")), st);
     const bx = st.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1), W = 400, HH = 400 * bx.height / bx.width; c.width = bx.width * d; c.height = bx.height * d; const g = c.getContext("2d"); g.scale(c.width / W, c.height / HH);
-    const LT = 84, LH = Math.min(50, (HH * .43 - 40) / n), TB = LT + LH * n + 8, BT = TB + 38, BB = HH - 14, SY = (BB - BT) / LANE.h, SX = (W - 48) / LANE.w; // Bahn wird nur in der Höhe angepasst
-    const X = x => 24 + x * SX, Y = y => BT + y * SY, dx = Object.fromEntries(ids.map(i => [i, 0])), rock = {}; let ball = { x: LANE.w / 2, y: LANE.home, vx: 0, vy: 0 }, rest = LANE.w / 2, from = 0, on = false, wait = 0, pops = [], swal = null, k = -1, fid = 0, txt = "", drag = null, ended = false, trail = [], lastGo = 9;
+    const LT = 84, LH = Math.min(50, (HH * .43 - 40) / n), TB = LT + LH * n + 8, BT = TB + 38, BB = HH - 100 * 400 / bx.width, SY = (BB - BT) / LANE.h, SX = (W - 48) / LANE.w; // Bahn wird nur in der Höhe angepasst
+    const X = x => 24 + x * SX, Y = y => BT + y * SY, dx = Object.fromEntries(ids.map(i => [i, 0])), rock = {}; let ball = { x: LANE.w / 2, y: LANE.home, vx: 0, vy: 0 }, on = false, wait = 0, pops = [], swal = null, k = -1, fid = 0, txt = "", aim = 0, aid = null, hid = null, t0 = 0, ended = false, trail = [], lastGo = 9, shots = 0, from = 0, rest = LANE.w / 2;
     const pos = e => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) / b.width * W, (e.clientY - b.top) / b.height * HH]; }, live = () => { const l = room.tree?.live; return l && l.r === s.r ? l : null; };
-    // Kugel folgt dem Finger in der Abwurfzone und rollt los, sobald sie über die Linie geht oder man loslässt
-    const lx = x => (x - 24) / SX, ly = y => (y - BT) / SY, ready = () => { const L = live(); return !on && wait <= 0 && L && L.go <= 0 && !ended; };
-    const fire = () => { const p = drag.p, l = p.at(-1), f = p.find(q => l[2] - q[2] <= 70) || p[0], t = Math.max(12, l[2] - f[2]) / 1000, vx = (l[0] - f[0]) / t, vy = (l[1] - f[1]) / t; drag = null; if (vy > -110) return; Object.assign(ball, launch(vx, vy)); on = true; trail = []; sfx.tap(); };
-    c.addEventListener("pointerdown", e => { e.preventDefault(); const [x, y] = pos(e); if (!ready() || ly(y) < LANE.line - 12) return; try { c.setPointerCapture(e.pointerId); } catch {} drag = { id: e.pointerId, ox: ball.x - lx(x), oy: clamp(ball.y - ly(y), -40, 40), p: [[lx(x), ly(y), e.timeStamp]] }; });
-    c.addEventListener("pointermove", e => { if (drag?.id !== e.pointerId) return; for (const q of e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]) { const [x, y] = pos(q); drag.p.push([lx(x), ly(y), q.timeStamp]); ball.x = clamp(clamp(lx(x) + drag.ox, rest - 30, rest + 30), LANE.r, LANE.w - LANE.r); ball.y = clamp(ly(y) + drag.oy, LANE.line, LANE.h - LANE.r - 3); if (ly(y) + drag.oy < LANE.line) return ready() ? fire() : drag = null; } });
-    c.addEventListener("pointerup", e => { if (drag?.id === e.pointerId) ready() ? fire() : drag = null; });
-    c.addEventListener("pointercancel", () => drag = null);
+    // Ein Finger lenkt den Pfeil, der andere hält den Knopf. Während die Kugel rollt, darf man schon neu zielen.
+    const ready = () => { const L = live(); return !on && wait <= 0 && L && L.go <= 0 && !ended; }, steer = e => { const [x, y] = pos(e); aim = clamp(Math.atan2((x - 24) / SX - rest, Math.max(40, LANE.home - (y - BT) / SY)), -1.05, 1.05); };
+    c.addEventListener("pointerdown", e => { e.preventDefault(); if (aid !== null || pos(e)[1] < BT) return; aid = e.pointerId; try { c.setPointerCapture(aid); } catch {} steer(e); });
+    c.addEventListener("pointermove", e => { if (e.pointerId === aid) steer(e); }); for (const n of ["pointerup", "pointercancel"]) c.addEventListener(n, e => { if (e.pointerId === aid) aid = null; });
+    hb.addEventListener("pointerdown", e => { e.preventDefault(); if (hid !== null || !ready()) return; hid = e.pointerId; t0 = performance.now(); try { hb.setPointerCapture(hid); } catch {} sfx.tick(500); });
+    hb.addEventListener("pointerup", e => { if (e.pointerId !== hid) return; hid = null; fill.style.width = 0; if (!ready()) return; Object.assign(ball, launch(aim, power((performance.now() - t0) / 1000))); on = true; shots++; trail = []; sfx.hit(.6); });
+    hb.addEventListener("pointercancel", () => { hid = null; fill.style.width = 0; }); for (const n of ["touchstart", "contextmenu"]) hb.addEventListener(n, e => e.preventDefault(), { passive: false });
     const horseY = i => LT + LH * (i + .5), HS = Math.min(.56, LH / 100 * 1.18 + .06), x0 = 74, x1 = W - 40, fw = (x1 - x0) / s.goal, spark = []; let last = performance.now(), bg = null; artReady.then(() => bg = paint());
     const paint = () => booth({ W, HH, LT, LH, TB, BT, BB, X, Y, x0, x1, fw, ids, goal: s.goal, k: c.width / W, me: me(), Pn });
     const lamp = (x, y, i, t, r) => bulb(g, x, y, (Math.floor(t / 170) + i) % 3 === 0 || (ended && Math.floor(t / 120) % 2), r);
@@ -119,13 +126,12 @@ export function view({ room, scr, bar, S, Pn, isHost, H, me, dead }) {
       if (dead() || shown !== "race" + s.r) return; raf = requestAnimationFrame(frame); const dt = Math.min(.04, Math.max(0, (t - last) / 1000)), l = live(); last = t;
       if (l && l.k > k) { k = l.k; if (Math.ceil(l.go) < lastGo && l.go > 0) { lastGo = Math.ceil(l.go); sfx.tick(); } if (l.go <= 0 && lastGo !== -1) { lastGo = -1; bell(3); } if (l.f && l.f[0] !== fid) { fid = l.f[0]; txt = l.f[1]; } if (!ended && ids.some(i => l.pos?.[i] >= s.goal)) { ended = true; bell(7); organ(false); (l.pos[me()] >= s.goal ? sfx.fanfare : sfx.bad)(); } }
       if (on) {
-        const r = roll(ball, dt); trail.push([ball.x, ball.y]); if (trail.length > 9) trail.shift(); if (ball.lip === 1) { ball.lip = 2; sfx.hit(.4); }
+        const r = roll(ball, dt); trail.push([ball.x, ball.y]); if (trail.length > 9) trail.shift(); if (ball.lip === 1) { ball.lip = 2; sfx.hit(.4); } else if (ball.hit) sfx.hit(.25);
         if (r) {
           on = false; const note = (t, x, y) => pops.push({ t, x: clamp(x, 70, W - 70), y, a: 1.1, s: 1 });
-          if (r === "over") { wait = 1.15; sfx.hit(1); note(ball.near && ball.near.v === 3 ? "Knapp zu fest!" : "Zu fest!", X(ball.x), Y(46)); }
-          else if (r === "back") { wait = .3; note(ball.lip ? "Drübergerollt!" : ball.near ? "Knapp vorbei!" : ball.top > 226 ? "Zu schwach!" : "Vorbei!", X(ball.x), Y(LANE.line - 26)); }
-          else { wait = .85; swal = { ...r, a: 1 }; pops.push({ t: "+" + r.v, x: X(r.x), y: Y(r.y), a: 1.2, v: r.v }); sfx.hit(1); r.v === 3 ? sfx.fanfare() : r.v === 2 ? sfx.good() : sfx.coin(); if (!ended) room.act({ p: me(), r: s.r, k: "b", v: r.v }); }
-          from = r === "back" ? ball.x : Math.random() < .5 ? LANE.r : LANE.w - LANE.r; rest = r === "back" ? clamp(ball.x, 60, LANE.w - 60) : rnd(60, LANE.w - 60); ball = { x: from, y: LANE.home, vx: 0, vy: 0, in: 1 };
+          if (r === "back") { wait = .3; note(ball.lip ? "Drübergerollt!" : ball.wall ? "Zu fest!" : ball.near ? "Knapp vorbei!" : ball.top > 220 ? "Zu schwach!" : "Vorbei!", X(ball.x), Y(LANE.line - 26)); }
+          else { wait = .85; swal = { ...r, a: 1 }; if (r.down) note("Von oben!", X(r.x), Y(r.y) + 34); pops.push({ t: "+" + r.v, x: X(r.x), y: Y(r.y), a: 1.2, v: r.v }); sfx.hit(1); r.v === 3 ? sfx.fanfare() : r.v === 2 ? sfx.good() : sfx.coin(); if (!ended) room.act({ p: me(), r: s.r, k: "b", v: r.v }); }
+          from = r === "back" ? ball.x : Math.random() < .5 ? LANE.r : LANE.w - LANE.r; rest = rnd(100, LANE.w - 100); ball = { x: from, y: LANE.home, vx: 0, vy: 0, in: 1 };
         }
       } else { wait -= dt; if (ball.in > 0 && wait < .3) { ball.in = Math.max(0, ball.in - dt * 3.4); ball.x = rest + (from - rest) * ball.in ** 2; } } // Kugel kommt aus dem Rücklauf
       if (bg) g.drawImage(bg, 0, 0, W, HH); else { g.fillStyle = RED; g.fillRect(0, 0, W, HH); }
@@ -143,16 +149,17 @@ export function view({ room, scr, bar, S, Pn, isHost, H, me, dead }) {
       if (swal) { const x = X(swal.x), y = Y(swal.y), q = g.createRadialGradient(x, y, swal.r * .3, x, y, swal.r * 3), cc = ["", "255,197,49", "90,175,255", "255,84,66"][swal.v]; q.addColorStop(0, `rgba(${cc},${swal.a * .9})`); q.addColorStop(1, `rgba(${cc},0)`); g.fillStyle = q; g.fillRect(x - 70, y - 70, 140, 140); if (swal.a > .55) { const z = (swal.a - .55) / .45; ivory(g, x, y + (1 - z) * 5, LANE.r * (.55 + .4 * z), 0, z); } }
       if (swal && (swal.a -= dt * 1.8) <= 0) swal = null;
       trail.forEach((p, i) => { if (!on) return; g.fillStyle = `rgba(255,244,214,${i / 60})`; g.beginPath(); g.arc(X(p[0]), Y(p[1]), LANE.r * i / 9, 0, 7); g.fill(); });
-      if (!on && !drag && wait <= 0 && l?.go <= 0 && !ended) { g.strokeStyle = `rgba(255,214,110,${.5 + .4 * Math.sin(t / 180)})`; g.lineWidth = 2.5; g.beginPath(); g.arc(X(ball.x), Y(ball.y), LANE.r + 6, 0, 7); g.stroke(); }
-      if (on || wait < .3) ivory(g, X(ball.x), Y(ball.y), LANE.r + (drag ? 1.5 : 0), on || drag ? (LANE.home - ball.y) / LANE.r : ball.x / LANE.r, 1);
-      if (!on && !drag && wait <= -2.5 && l?.go <= 0 && !ended) { g.fillStyle = "rgba(30,10,2,.8)"; g.font = "14px Rye"; g.fillText("Kugel anfassen und hochrollen", 200, Y(LANE.line - 12)); }
+      hb.disabled = !ready(); if (hid !== null) fill.style.width = power((performance.now() - t0) / 1000) * 100 + "%";
+      if (!ended && ids.includes(me())) { const p = hid === null ? .25 : power((performance.now() - t0) / 1000), L = 60 + p * 70, bx = X(rest), by = Y(LANE.home), sx = Math.sin(aim), sy = -Math.cos(aim), ex = bx + sx * L, ey = by + sy * L; g.globalAlpha = on || wait > 0 ? .3 : 1; g.lineCap = "round"; for (const [q, cc] of [[11, DARK], [6, "#ffd75e"]]) { g.strokeStyle = g.fillStyle = cc; g.lineWidth = q; g.beginPath(); g.moveTo(bx + sx * 20, by + sy * 20); g.lineTo(ex, ey); g.stroke(); g.lineWidth = q - 4; g.beginPath(); g.moveTo(ex + sx * 15, ey + sy * 15); g.lineTo(ex - sy * 11, ey + sx * 11); g.lineTo(ex + sy * 11, ey - sx * 11); g.closePath(); g.fill(); g.stroke(); } g.globalAlpha = 1; }
+      if (on || wait < .3) ivory(g, X(ball.x), Y(ball.y), LANE.r, on ? (LANE.home - ball.y) / LANE.r : ball.x / LANE.r, 1);
+      if (!shots && l?.go <= 0 && !ended && ids.includes(me())) { g.font = "14px Rye"; g.lineWidth = 4; g.strokeStyle = "rgba(255,236,190,.85)"; g.fillStyle = "#3a1206"; const y = Y(LANE.line + 52); g.strokeText("Finger hierhin: Pfeil lenken", 200, y); g.fillText("Finger hierhin: Pfeil lenken", 200, y); }
       pops = pops.filter(p => (p.a -= dt) > 0); for (const p of pops) { g.globalAlpha = Math.min(1, p.a * 1.5); g.font = (p.s ? 20 : 38) + "px Rye"; g.lineWidth = p.s ? 5 : 7; g.strokeStyle = DARK; const y = p.y - (1.2 - p.a) * 46; g.strokeText(p.t, p.x, y); g.fillStyle = "#ffe27a"; g.fillText(p.t, p.x, y); g.globalAlpha = 1; }
       if (l?.go > 0) { g.font = "110px Rye"; g.lineWidth = 16; g.strokeStyle = DARK; const q = String(Math.min(3, Math.ceil(l.go))), y = (BT + BB) / 2; g.strokeText(q, 200, y); g.fillStyle = "#ffd75e"; g.fillText(q, 200, y); }
       g.textBaseline = "alphabetic";
     }; raf = requestAnimationFrame(frame); document.fonts?.load("20px Rye").then(() => artReady).then(() => bg = paint());
   }
   function result(s) {
-    organ(false); const g = Object.values(s.rk).map(x => x.split(",")), rows = []; let p = 1; for (const x of g) { for (const id of x) { const P = Pn(id) || { name: "?", emoji: "?", color: "#888" }; rows.push(h("div", { class: "res" + (p === 1 ? " w" : "") }, h("span", { class: "pos" }, p), h("span", { class: "av", style: { background: P.color } }, P.emoji), h("b", { class: "grow" }, P.name), h("span", null, `Feld ${s.pos?.[id] || 0}`))); } p += x.length; }
+    organ(false); const g = Object.values(s.rk).map(x => x.split(",")), rows = []; let p = 1; for (const x of g) { for (const id of x) { const P = Pn(id) || { name: "?", emoji: "?", color: "#888" }; rows.push(h("div", { class: "res" + (p === 1 ? " w" : "") }, h("span", { class: "pos" }, p), av(P), h("b", { class: "grow" }, P.name), h("span", null, `Feld ${s.pos?.[id] || 0}`))); } p += x.length; }
     const w = Pn(g[0][0]); scr.replaceChildren(bar("Zieleinlauf"), h("div", { class: "scroll" }, h("h1", { class: "ctr", style: { fontSize: "36px", padding: "10px 0" } }, g[0].includes(me()) ? "Gewonnen!" : `${w?.name} gewinnt!`), h("div", { class: "list" }, rows), isHost ? [h("button", { class: "btn", onclick: () => H.begin() }, "Noch eine Fahrt!"), h("button", { class: "btn sec", onclick: () => H.again() }, "Zurück in die Lobby")] : h("p", { class: "ctr" }, "Der Gastgeber startet die nächste Fahrt.")));
   }
   return { render, stop: () => cancelAnimationFrame(raf) };
