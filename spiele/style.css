@@ -143,3 +143,5 @@ h1,h2,h3,.disp{font-family:var(--disp);font-weight:400;line-height:1;text-transf
 .zeile{gap:6px}.zeile button{flex:none;width:44px;height:46px;background:#2a3763;font-weight:700}.zeile .n{flex:none;width:30px;text-align:center;font:400 28px/1 var(--disp)}
 .hand{display:block}.hand .wahl{margin-top:8px}.hand .wahl button{font-size:14px}.bankzeile{box-shadow:inset 0 0 0 2px var(--o)}.btn.klein{font-size:20px;padding:13px 6px}.letzte{background:none}
 @media(max-width:360px){.zeile .av{display:none}.zeile button{width:40px}.zeile .n{width:26px}.hand .wahl button{font-size:12.5px}.pl.hand,.pl.zeile{padding-inline:8px}}
+.wahl .mi:not(.on){color:#ff9db1}.wahl .pl2:not(.on){color:#8ff5bf}.hand .wahl button{font-size:17px}.hand .wahl+.wahl{margin-top:5px}@media(max-width:360px){.hand .wahl button{font-size:15px}}
+.g-rennen+.chipbar{bottom:calc(158px + env(safe-area-inset-bottom))}

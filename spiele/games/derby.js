@@ -103,7 +103,7 @@ function booth({ W, HH, LT, LH, TB, BT, BB, X, Y, x0, x1, fw, ids, goal, k, me, 
   for (let i = 0; i < 20; i++) { const x = i * 20, w = i % 2; soft("rgba(0,0,0,.5)", 3, 0, 2, () => { g.fillStyle = lin(x, 0, x + 20, 0, w ? [[0, "#cbbb96"], [.45, "#fff7e2"], [1, "#c0ae88"]] : [[0, "#8a1410"], [.45, "#e0342a"], [1, "#7c100d"]]); g.beginPath(); g.moveTo(x, -4); g.lineTo(x + 20.3, -4); g.lineTo(x + 20.3, 12); g.arc(x + 10, 12, 10, 0, Math.PI); g.fill(); }); g.strokeStyle = "rgba(226,178,80,.9)"; g.lineWidth = 1.2; g.beginPath(); g.arc(x + 10, 11.4, 9.2, .1, 3.04); g.stroke(); } g.fillStyle = lin(0, 0, 0, 12, [[0, "rgba(0,0,0,.4)"], [1, "rgba(0,0,0,0)"]]); g.fillRect(0, 0, W, 12);
   return c;
 }
-export function view({ room, scr, bar, S, Pn, isHost, H, me, dead }) {
+export function view({ room, scr, bar, S, Pn, isHost, H, me, dead, quit, raus }) {
   let shown = "", raf;
   function render(s) { const v = s.ph + s.r; if (shown === v) return; shown = v; if (s.ph === "race") race(s); if (s.ph === "res") result(s); }
   function race(s) {
@@ -160,7 +160,7 @@ export function view({ room, scr, bar, S, Pn, isHost, H, me, dead }) {
   }
   function result(s) {
     organ(false); const g = Object.values(s.rk).map(x => x.split(",")), rows = []; let p = 1; for (const x of g) { for (const id of x) { const P = Pn(id) || { name: "?", emoji: "?", color: "#888" }; rows.push(h("div", { class: "res" + (p === 1 ? " w" : "") }, h("span", { class: "pos" }, p), av(P), h("b", { class: "grow" }, P.name), h("span", null, `Feld ${s.pos?.[id] || 0}`))); } p += x.length; }
-    const w = Pn(g[0][0]); scr.replaceChildren(bar("Zieleinlauf"), h("div", { class: "scroll" }, h("h1", { class: "ctr", style: { fontSize: "36px", padding: "10px 0" } }, g[0].includes(me()) ? "Gewonnen!" : `${w?.name} gewinnt!`), h("div", { class: "list" }, rows), isHost ? [h("button", { class: "btn", onclick: () => H.begin() }, "Noch eine Fahrt!"), h("button", { class: "btn sec", onclick: () => H.again() }, "Zurück in die Lobby")] : h("p", { class: "ctr" }, "Der Gastgeber startet die nächste Fahrt.")));
+    const w = Pn(g[0][0]); scr.replaceChildren(bar("Zieleinlauf"), h("div", { class: "scroll" }, h("h1", { class: "ctr", style: { fontSize: "36px", padding: "10px 0" } }, g[0].includes(me()) ? "Gewonnen!" : `${w?.name} gewinnt!`), h("div", { class: "list" }, rows), isHost && h("button", { class: "btn", onclick: () => H.again() }, "Noch eine Fahrt!", h("small", null, "jeder setzt neu")), h("button", { class: "btn sec", onclick: isHost ? quit : raus }, "Aussteigen"), !isHost && h("p", { class: "ctr" }, "Oder warten: Vor der nächsten Fahrt entscheidest du wieder über deinen Einsatz.")));
   }
   return { render, stop: () => cancelAnimationFrame(raf) };
 }
