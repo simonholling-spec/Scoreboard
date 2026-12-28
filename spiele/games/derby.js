@@ -1,10 +1,10 @@
 // Kirmes-Rennen wie am Fahrgeschäft: Kugel hochrollen, Loch treffen, Pferd rückt 1 bis 3 Felder vor.
 import { h, sfx, rnd, clamp, organ, bell, speak, unlockAudio } from "../core.js";
-import { BaseHost, groups } from "../net.js";
+import { BaseHost, groups, leiste } from "../net.js";
 import { av } from "../bild.js";
 import { drawHorse, COATS, tex, tile, bulb, brass, canvas, artReady } from "../art.js";
-export const title = "Kirmes-Rennen", rules = ["Mit einem Finger auf der Bahn lenkst du den Pfeil.", "Mit dem anderen hältst du den Knopf. Die Stärke pendelt hoch und runter, beim Loslassen rollt die Kugel.", "Gerade in der Mitte gibt's 1 Feld, seitlich 2, ganz außen 3.", "Zu fest? Dann prallt sie oben ab und kann auf dem Rückweg noch reinfallen. Wer zuerst im Ziel ist, gewinnt."];
-export const GOAL = 15;
+export const title = "Kirmes-Rennen", rules = ["Mit einem Finger auf der Bahn lenkst du den Pfeil.", "Mit dem anderen hältst du den Knopf. Die Stärke pendelt hoch und runter, beim Loslassen rollt die Kugel.", "Gerade in der Mitte gibt's 1 Feld, seitlich 2, ganz außen 3.", "Zu fest? Dann prallt sie oben ab und kann auf dem Rückweg noch reinfallen. Drei Fahrten, die Felder werden zusammengezählt."];
+export const GOAL = 15, FAHRTEN = 3;
 
 // ---------- Kugelbahn (Maße in Bahn-Einheiten: 352 breit, 340 hoch, unten der Abschuss, oben die Bande) ----------
 // Die Bahn steigt an. Zu fest: Die Kugel springt über das Loch, prallt oben ab und kann auf dem Rückweg noch von oben hineinfallen.
@@ -28,13 +28,16 @@ export const launch = (a, p) => { const v = speed(p); return { vx: Math.sin(a) *
 
 export class Host extends BaseHost {
   begin() {
-    const s = this.s, ids = Object.keys(this.players()); s.r++; s.ph = "race"; s.ids = ids; s.rk = null; s.goal = GOAL; this.pos = Object.fromEntries(ids.map(i => [i, 0])); this.at = {}; this.go = 4; this.over = 0; this.feed = ["Kugeln bereit!"]; this.fid = 1; this.hot = {}; this.lead = null; this.lastSay = 0; this.lp = 0;
+    const s = this.s, first = !s.r; if (first) s.sum = Object.fromEntries(Object.keys(this.players()).map(i => [i, 0])), s.raus = {};
+    const ids = first ? Object.keys(s.sum) : this.aktiv(); s.r++; s.ph = "race"; s.max = FAHRTEN; s.ok = {}; s.end = false; s.ids = ids; s.rk = null; s.goal = GOAL; this.pos = Object.fromEntries(ids.map(i => [i, 0])); this.at = {}; this.go = 4; this.over = 0; this.feed = ["Kugeln bereit!"]; this.fid = 1; this.hot = {}; this.lead = null; this.lastSay = 0; this.lp = 0;
     this.bots = Object.fromEntries(ids.filter(i => this.players()[i].bot).map(i => [i, { t: rnd(2, 3), f: rnd(.85, 1.2) }])); this.clearActs(); this.pub(); this.push(); speak("Einsteigen, die Damen und Herren! Kugeln bereit!");
   }
-  accepts(a) { return a.r === this.s.r && this.s.ph === "race" && this.go <= 0 && !this.over; }
+  aktiv() { const s = this.s, P = this.players(); return Object.keys(s.sum).filter(i => P[i] && !P[i].off && !s.raus[i]); } // wer erst später dazukommt, schaut bis zum Neustart zu
+  schluss() { this.s.end = true; this.push(); this.finish(groups(this.s.sum), this.players()); }
+  accepts(a) { const s = this.s; return a.r === s.r && (/^(ok|raus)$/.test(a.k) ? s.ph === "res" && !s.end && a.p in s.sum : s.ph === "race" && this.go <= 0 && !this.over); }
   say(t, loud) { this.feed = [t]; this.fid++; const n = performance.now(); if (loud || n - this.lastSay > 5000) { this.lastSay = n; speak(t); } }
   pub() { this.r.live({ k: (this.k = (this.k || 0) + 1), r: this.s.r, go: Math.max(0, +this.go.toFixed(2)), pos: this.pos, f: [this.fid, this.feed[0]] }); }
-  act(a) { if (a.k !== "b" || !(a.p in this.pos)) return; const n = performance.now(); if (n - (this.at[a.p] || 0) < 600) return; this.at[a.p] = n; this.move(a.p, clamp(Math.floor(+a.v || 0), 0, 3)); }
+  act(a) { if (a.k === "ok" || a.k === "raus") { this.s[a.k][a.p] = 1; return this.push(); } if (a.k !== "b" || !(a.p in this.pos)) return; const n = performance.now(); if (n - (this.at[a.p] || 0) < 600) return; this.at[a.p] = n; this.move(a.p, clamp(Math.floor(+a.v || 0), 0, 3)); }
   move(id, v) {
     if (!v || this.over) return; const P = this.players(), nm = i => P[i]?.name || "?", nr = i => this.s.ids.indexOf(i) + 1; this.pos[id] = Math.min(GOAL, this.pos[id] + v); this.hot[id] = v === 3 ? (this.hot[id] || 0) + 1 : 0;
     const top = Object.keys(this.pos).sort((a, b) => this.pos[b] - this.pos[a]), alone = top.length < 2 || this.pos[top[0]] > this.pos[top[1]];
@@ -46,11 +49,13 @@ export class Host extends BaseHost {
     this.pub();
   }
   tick(dt, n) {
-    const s = this.s; if (s.ph !== "race") return;
+    const s = this.s;
+    if (s.ph === "res" && !s.end) { const P = this.players(), ids = this.aktiv().filter(i => !P[i].bot); if (!ids.length) this.schluss(); else if (ids.every(i => s.ok[i])) this.begin(); return; }
+    if (s.ph !== "race") return;
     if (this.go > 0) { this.go -= dt; if (this.go <= 0) { this.say("Und ab geht die wilde Fahrt!", true); this.pub(); } }
     else if (!this.over) for (const [id, b] of Object.entries(this.bots)) if ((b.t -= dt) <= 0) { b.t = rnd(3.4, 5) / b.f; const q = Math.random(); this.move(id, q < .5 ? 0 : q < .69 ? 1 : q < .9 ? 2 : 3); }
     if (n - this.lp > (this.go > 0 ? 250 : 900)) { this.lp = n; this.pub(); }
-    if (this.over && n - this.over > 3200) { const g = groups(this.pos); s.pos = this.pos; s.rk = g.map(x => x.join(",")); s.ph = "res"; this.push(); this.finish(g, this.players()); }
+    if (this.over && n - this.over > 3200) { const g = groups(this.pos); s.pos = this.pos; s.rk = g.map(x => x.join(",")); for (const i of s.ids) s.sum[i] += this.pos[i]; s.ph = "res"; s.r >= FAHRTEN ? this.schluss() : this.push(); }
   }
 }
 
@@ -105,9 +110,9 @@ function booth({ W, HH, LT, LH, TB, BT, BB, X, Y, x0, x1, fw, ids, goal, k, me, 
 }
 export function view({ room, scr, bar, S, Pn, isHost, H, me, dead, quit, raus }) {
   let shown = "", raf;
-  function render(s) { const v = s.ph + s.r; if (shown === v) return; shown = v; if (s.ph === "race") race(s); if (s.ph === "res") result(s); }
+  function render(s) { const v = s.ph + s.r + (s.end ? "e" : ""); if (shown !== v) { shown = v; if (s.ph === "race") race(s); if (s.ph === "res") result(s); } if (s.ph === "res") updRes(); }
   function race(s) {
-    unlockAudio(); if (isHost) organ(true); const ids = Object.values(s.ids), n = ids.length, st = h("div", { class: "stage" }), c = h("canvas"), fill = h("i"), hb = h("button", { class: "hold" }, fill, h("span", null, "Halten")); st.append(c, hb); scr.replaceChildren(bar("Kirmes-Rennen", h("b", null, ids.includes(me()) ? `Nr. ${ids.indexOf(me()) + 1}` : "Zuschauer")), st);
+    unlockAudio(); if (isHost) organ(true); const ids = Object.values(s.ids), n = ids.length, st = h("div", { class: "stage" }), c = h("canvas"), fill = h("i"), hb = h("button", { class: "hold" }, fill, h("span", null, "Halten")); st.append(c, hb); scr.replaceChildren(bar(`Fahrt ${s.r} von ${s.max}`, h("b", null, ids.includes(me()) ? `Nr. ${ids.indexOf(me()) + 1}` : "Zuschauer")), st);
     const bx = st.getBoundingClientRect(), d = Math.min(3, devicePixelRatio || 1), W = 400, HH = 400 * bx.height / bx.width; c.width = bx.width * d; c.height = bx.height * d; const g = c.getContext("2d"); g.scale(c.width / W, c.height / HH);
     const LT = 84, LH = Math.min(50, (HH * .43 - 40) / n), TB = LT + LH * n + 8, BT = TB + 38, BB = HH - 100 * 400 / bx.width, SY = (BB - BT) / LANE.h, SX = (W - 48) / LANE.w; // Bahn wird nur in der Höhe angepasst
     const X = x => 24 + x * SX, Y = y => BT + y * SY, dx = Object.fromEntries(ids.map(i => [i, 0])), rock = {}; let ball = { x: LANE.w / 2, y: LANE.home, vx: 0, vy: 0 }, on = false, wait = 0, pops = [], swal = null, k = -1, fid = 0, txt = "", aim = 0, aid = null, hid = null, t0 = 0, ended = false, trail = [], lastGo = 9, shots = 0, from = 0, rest = LANE.w / 2;
@@ -158,9 +163,11 @@ export function view({ room, scr, bar, S, Pn, isHost, H, me, dead, quit, raus })
       g.textBaseline = "alphabetic";
     }; raf = requestAnimationFrame(frame); document.fonts?.load("20px Rye").then(() => artReady).then(() => bg = paint());
   }
+  const { zeigen, upd: updRes } = leiste({ room, S, me, isHost, H, quit, raus, gone: dead, neu: "Neustart", fehlt: () => { const s = S(), P = room.tree.players || {}; return Object.keys(s.sum).filter(i => P[i] && !P[i].off && !P[i].bot && !s.raus?.[i] && !s.ok?.[i]).map(i => P[i].name); }, stand: s => `Deine ${s.sum?.[me()] || 0} Felder zählen am Ende mit.`, behalten: "Felder behalten", weiter: s => [s.r === s.max - 1 ? "Letzte Fahrt" : "Weiter", `Fahrt ${s.r + 1} von ${s.max}`], next: () => H.begin() });
   function result(s) {
-    organ(false); const g = Object.values(s.rk).map(x => x.split(",")), rows = []; let p = 1; for (const x of g) { for (const id of x) { const P = Pn(id) || { name: "?", emoji: "?", color: "#888" }; rows.push(h("div", { class: "res" + (p === 1 ? " w" : "") }, h("span", { class: "pos" }, p), av(P), h("b", { class: "grow" }, P.name), h("span", null, `Feld ${s.pos?.[id] || 0}`))); } p += x.length; }
-    const w = Pn(g[0][0]); scr.replaceChildren(bar("Zieleinlauf"), h("div", { class: "scroll" }, h("h1", { class: "ctr", style: { fontSize: "36px", padding: "10px 0" } }, g[0].includes(me()) ? "Gewonnen!" : `${w?.name} gewinnt!`), h("div", { class: "list" }, rows), isHost && h("button", { class: "btn", onclick: () => H.again() }, "Noch eine Fahrt!", h("small", null, "jeder setzt neu")), h("button", { class: "btn sec", onclick: isHost ? quit : raus }, "Aussteigen"), !isHost && h("p", { class: "ctr" }, "Oder warten: Vor der nächsten Fahrt entscheidest du wieder über deinen Einsatz.")));
+    organ(false); const first = s.rk[0].split(","), L = Object.entries(s.sum).sort((a, b) => b[1] - a[1]), top = L.filter(x => x[1] === L[0][1]).map(x => x[0]), wer = s.end ? top : first, namen = wer.map(i => Pn(i)?.name || "?").join(" und ");
+    scr.replaceChildren(bar(s.end ? "Endstand" : `Nach Fahrt ${s.r} von ${s.max}`), h("div", { class: "scroll" }, h("h1", { class: "ctr", style: { fontSize: s.end ? "36px" : "28px", padding: "10px 0" } }, s.end ? (wer.includes(me()) ? "Gewonnen!" : `${namen} ${wer.length > 1 ? "gewinnen" : "gewinnt"}!`) : wer.includes(me()) ? "Diese Fahrt geht an dich!" : `Diese Fahrt geht an ${namen}`),
+      h("div", { class: "list" }, L.map(([id, x]) => h("div", { class: "res" + (s.end && x === L[0][1] ? " w" : "") }, h("span", { class: "pos" }, 1 + L.filter(y => y[1] > x).length), av(Pn(id) || { name: "?", emoji: "robbe", color: "#888888" }), h("span", { class: "grow" }, h("b", null, Pn(id)?.name || "?"), h("div", { class: "sm" }, Object.values(s.ids).includes(id) ? `+${s.pos?.[id] || 0} in dieser Fahrt` : "ausgestiegen")), h("span", { class: "ctr" }, h("b", { class: "disp", style: { fontSize: "24px" } }, x), h("div", { class: "sm" }, x === 1 ? "Feld" : "Felder")))))), zeigen());
   }
   return { render, stop: () => cancelAnimationFrame(raf) };
 }

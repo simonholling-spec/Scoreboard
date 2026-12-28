@@ -127,7 +127,7 @@ async function host(g, local) {
   if (!me) return whoAmI(() => host(g, local)); const code = newCode(4); if (!local) openTable(code, g.id);
   atHome = false; mount(app, { gid: g.id, code, host: true, local, me, crew: db.crew, meta, chips: chipsOf, onExit: () => { closeTable(); home(); }, onResult: (ranks, players) => {
     if (local) return null; const ok = id => players[id] && !players[id].bot && byId(players[id].acc), rk = ranks.map(x => x.filter(ok)).filter(x => x.length); if (rk.flat().length < 2) return null; const bets = {};
-    for (const id of rk.flat()) { const c = Math.max(0, chipsOf(players[id].acc)), k = Math.floor(+players[id].stake); bets[players[id].acc] = Math.min(k >= 0 ? k : 10, c); }
+    for (const id of rk.flat()) { const c = Math.max(0, chipsOf(players[id].acc)), k = players[id].dabei ? Math.floor(+players[id].stake) : 0; bets[players[id].acc] = Math.min(k >= 0 ? k : 10, c); }
     if (rk.flat().length === 2) { const lo = Math.min(...Object.values(bets)); for (const i in bets) bets[i] = lo; }
     const accs = rk.map(x => x.map(i => players[i].acc)), { delta } = record(g.id, accs, bets), back = {}; for (const id of rk.flat()) back[id] = delta[players[id].acc] || 0; return { d: back };
   } });

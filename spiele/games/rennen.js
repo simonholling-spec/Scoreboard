@@ -1,11 +1,11 @@
 // Pferdewetten: heimlich wetten, anfeuern, sabotieren. Jeder am eigenen Handy.
 import { h, sfx, rnd, ri, pick, clamp, shuffle, unlockAudio } from "../core.js";
-import { BaseHost, groups } from "../net.js";
+import { BaseHost, groups, leiste } from "../net.js";
 import { av, bild, chips, paint } from "../bild.js";
 import { drawHorse, COATS, tex, tile, artReady } from "../art.js";
 export const title = "Pferdewetten", rules = ["Wette geheim auf ein Pferd. Platz 1 zahlt die Quote, Platz 2 gibt den Einsatz zurück.", "Feuere im grünen Bereich an, sonst stolpert dein Pferd.", "Zwei Karten pro Rennen: hilf deinem Pferd oder sabotier andere.", "Zahl deine Wette vorher aus und nimm mit, was sie gerade wert ist."];
 const NAMES = ["Schnapsnase", "Lahme Liesel", "Salami", "Pferdinand", "Hopfen Hugo", "Sattelschlepper", "Galoppka", "Letzte Runde", "Wiehernator", "Promilla", "Bierhengst", "Hufeisen Heidi", "Kater Karlo", "Traberpils", "Zechpreller", "Glühwürmchen"];
-const HC = ["#ffc531", "#ff6b4a", "#5fdca4", "#59b8ff", "#ff8fc0"], LEN = 1000, RACES = 3, START = 100, GEDULD = 25; // Sekunden, bis der Gastgeber ohne Fehlende weitermachen darf
+const HC = ["#ffc531", "#ff6b4a", "#5fdca4", "#59b8ff", "#ff8fc0"], LEN = 1000, RACES = 3, START = 100;
 const ITEMS = { moehre: ["moehre", "Möhre", "Turbo fürs Pferd"], banane: ["banane", "Banane", "Pferd rutscht aus"], schnaps: ["schnaps", "Schnaps", "Super-Turbo oder rückwärts"], lasso: ["lasso", "Lasso", "zieht ans Pferd davor ran"] };
 
 // ---------- Rennen rechnen ----------
@@ -103,7 +103,7 @@ export function view({ room, scr, bar, msg, quit, raus, S, ps, Pn, isHost, H, me
     if (s.ph === "race") { if (shown !== v) { shown = v; race(); } return updRace(); }
     if (s.ph === "res") { if (shown !== v + !!s.end) { shown = v + !!s.end; result(); } updRes(); }
   }
-  let bs, bb, bf, t0, rf;
+  let bs, bb, bf, t0;
   const wartet = f => { const k = shown, iv = setInterval(() => { if (gone() || shown !== k || !S()?.coins || S().ph === "lobby") return clearInterval(iv); f(); }, 1000); };
   function betting() {
     const s = S(), my = s.coins[me()] ?? 0; let sel = null, amt = Math.min(20, my); t0 = performance.now(); unlockAudio(); sfx.fanfare();
@@ -115,18 +115,9 @@ export function view({ room, scr, bar, msg, quit, raus, S, ps, Pn, isHost, H, me
     scr.replaceChildren(bar(`Rennen ${s.r} von ${RACES}`), bb); upd(); if (betLocal || s.raus?.[me()]) betting2(); wartet(updBet);
   }
   function betting2() { const s = S(), q = s.hs[betLocal?.h]; bb.replaceChildren(h("div", { class: "mid" }, h("h2", { style: { fontSize: "34px" } }, q ? "Wette steht" : s.raus?.[me()] ? "Du bist raus" : "Du setzt aus"), q ? h("div", { class: "hr" }, icon(q, betLocal.h), h("span", { class: "grow", style: { fontWeight: 800, color: q.c } }, q.n), h("span", { class: "q" }, chips(betLocal.a))) : h("p", null, `Deine ${s.coins[me()]} Münzen bleiben, wie sie sind.`), bs, bf)); updBet(); }
-  function updBet() { const s = S(), b = room.tree?.bets?.[s.r] || {}, w = fehlt(i => b[i]); if (!bs) return; bs.textContent = w.length ? "Es fehlen noch: " + w.join(", ") : "Alle haben sich entschieden"; ohne(bf, w, "Ohne Fehlende starten", () => H.start()); }
+  function updBet() { const s = S(), b = room.tree?.bets?.[s.r] || {}, w = fehlt(i => b[i]); if (!bs) return; bs.textContent = w.length ? "Es fehlen noch: " + w.join(", ") : "Alle haben sich entschieden"; ohne(bf, w, t0, "Ohne Fehlende starten", () => H.start()); }
   const fehlt = hat => ps().filter(([i, p]) => S().coins[i] != null && !p.off && !S().raus?.[i] && !hat(i)).map(([, p]) => p.name);
-  const ohne = (box, w, t, f) => { const an = isHost && w.length && performance.now() - t0 > GEDULD * 1000; if (!an) box.replaceChildren(); else if (!box.firstChild) box.append(h("button", { class: "btn sec", style: { width: "100%" }, onclick: f }, t, h("small", null, "wer nicht reagiert, setzt aus"))); };
-  function updRes() { // Unter dem Zwischenstand: Weiter oder Aussteigen, jeder für sich
-    const s = S(), id = me(), w = fehlt(i => s.ok?.[i] || Pn(i)?.bot), k = [s.end, s.raus?.[id], s.ok?.[id]].join(); if (!rf) return;
-    if (rf.k !== k) { rf.k = k; const B = (c, t, sub, f) => h("button", { class: "btn " + c, onclick: f }, t, sub && h("small", null, sub)), act = a => () => { sfx.tap(); room.act({ p: id, r: s.r, k: a }); };
-      rf.w = h("p", { class: "mut ctr sm" }); rf.b = h("div");
-      rf.replaceChildren(...(s.end ? [h("div", { class: "row" }, B("sec", "Aussteigen", isHost ? "schließt den Tisch" : null, isHost ? quit : raus), isHost && B("", "Neustart", "jeder setzt neu", () => H.again())), !isHost && h("p", { class: "mut ctr sm" }, "Oder warten: Startet der Gastgeber neu, entscheidest du wieder über deinen Einsatz.")]
-        : s.raus?.[id] ? [h("p", { class: "ctr" }, `Du bist raus. Deine ${s.coins[id]} Münzen zählen am Ende mit.`), rf.w, rf.b] : s.ok?.[id] ? [h("p", { class: "ctr plus" }, "Du bist weiter dabei."), rf.w, rf.b]
-        : [h("div", { class: "row" }, B("sec", "Aussteigen", "Münzen behalten", act("raus")), B("", s.r === RACES - 1 ? "Zum Finale" : "Weiter", `Rennen ${s.r + 1} von ${RACES}`, act("ok"))), rf.w, rf.b]).filter(Boolean)); }
-    if (!s.end) { rf.w.textContent = w.length ? "Es überlegen noch: " + w.join(", ") : ""; ohne(rf.b, w, "Ohne Fehlende weiter", () => H.bet()); }
-  }
+  const { ohne, zeigen: zeigeLeiste, upd: updRes } = leiste({ room, S, me, isHost, H, quit, raus, gone, fehlt: () => fehlt(i => S().ok?.[i] || Pn(i)?.bot), stand: s => `Deine ${s.coins[me()]} Münzen zählen am Ende mit.`, behalten: "Münzen behalten", weiter: s => [s.r === RACES - 1 ? "Zum Finale" : "Weiter", `Rennen ${s.r + 1} von ${RACES}`], next: () => H.bet() });
 
   let R = null;
   function race() {
@@ -176,10 +167,10 @@ export function view({ room, scr, bar, msg, quit, raus, S, ps, Pn, isHost, H, me
     const av = it.filter(i => !R.used.has(i)); R.items.replaceChildren(...(R.sel ? [h("button", { class: "it on", onclick: () => { R.sel = null; updRace(); } }, h("b", null, bild(ITEMS[R.sel][0], 30)), "Pferd antippen!")] : av.length ? av.map(i => h("button", { class: "it", onclick: () => { R.sel = i; sfx.tap(); updRace(); } }, h("b", null, bild(ITEMS[i][0], 28), " " + ITEMS[i][1]), ITEMS[i][2])) : [h("p", { class: "mut ctr grow sm" }, s.raus?.[me()] ? "Du bist raus und schaust zu" : "Karten ausgespielt")]));
   }
   function result() {
-    const s = S(), end = !!s.end, l = Object.entries(s.coins).filter(([i]) => Pn(i)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), d = s.rs.d[me()]; R = null; (d > 0 ? sfx.fanfare : d < 0 ? sfx.bad : sfx.tap)(); t0 = performance.now(); rf = h("div", { class: "fuss", style: { display: "grid", gap: "8px" } });
+    const s = S(), end = !!s.end, l = Object.entries(s.coins).filter(([i]) => Pn(i)).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)), d = s.rs.d[me()]; R = null; (d > 0 ? sfx.fanfare : d < 0 ? sfx.bad : sfx.tap)();
     scr.replaceChildren(bar(end ? "Endstand" : `Nach Rennen ${s.r}`), h("div", { class: "scroll" }, h("div", { class: "hr on" }, icon(s.hs[s.rs.a], s.rs.a), h("span", { class: "grow" }, h("b", { style: { color: s.hs[s.rs.a].c, fontSize: "19px" } }, s.hs[s.rs.a].n), h("br"), "gewinnt vor " + s.hs[s.rs.b].n), h("span", { class: "q" }, "×" + String(s.hs[s.rs.a].q).replace(".", ","))),
       d != null && h("h2", { class: "ctr", style: { fontSize: "44px", color: d > 0 ? "#5fdca4" : d < 0 ? "#ff6b4a" : "" } }, d > 0 ? `+${d}` : d < 0 ? `−${-d}` : "±0"),
-      h("div", { class: "list" }, l.map(([id, c], i) => { const p = Pn(id), b = s.bet?.[id], x = s.rs.d[id]; return h("div", { class: "res" + (end && c === l[0][1] ? " w" : "") }, h("span", { class: "pos" }, i + 1), av(p), h("span", { class: "grow" }, h("b", null, p.name), h("br"), h("span", { class: "sm" }, b ? `${b.a} auf ${s.hs[b.h].n}${s.co?.[id] ? ", ausgezahlt" : ""}` : s.raus?.[id] ? "ausgestiegen" : "ausgesetzt")), h("span", { class: "ctr" }, h("b", { class: "disp", style: { fontSize: "22px" } }, c), h("br"), h("span", { class: x >= 0 ? "plus" : "minus" }, (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x)))); }))), rf); wartet(updRes);
+      h("div", { class: "list" }, l.map(([id, c], i) => { const p = Pn(id), b = s.bet?.[id], x = s.rs.d[id]; return h("div", { class: "res" + (end && c === l[0][1] ? " w" : "") }, h("span", { class: "pos" }, i + 1), av(p), h("span", { class: "grow" }, h("b", null, p.name), h("br"), h("span", { class: "sm" }, b ? `${b.a} auf ${s.hs[b.h].n}${s.co?.[id] ? ", ausgezahlt" : ""}` : s.raus?.[id] ? "ausgestiegen" : "ausgesetzt")), h("span", { class: "ctr" }, h("b", { class: "disp", style: { fontSize: "22px" } }, c), h("br"), h("span", { class: x >= 0 ? "plus" : "minus" }, (x > 0 ? "+" : x < 0 ? "−" : "±") + Math.abs(x)))); }))), zeigeLeiste());
   }
   return { render, stop: () => cancelAnimationFrame(raf) };
 }

@@ -46,6 +46,24 @@ export class BaseHost {
   again() { for (const [id, p] of Object.entries(this.players())) if (p.off) this.r.put("/players/" + id, null); else if (p.dabei) this.r.put(`/players/${id}/dabei`, null); this.s = { ph: "lobby", r: 0, coins: {}, n: this.s.n }; this.r.put("/bets", null); this.push(); }
   stop() { clearInterval(this.iv); }
 }
+// Zwischen den Runden entscheidet jeder selbst: weiter oder aussteigen. Der Host braucht dafür s.ok, s.raus und s.end.
+const GEDULD = 25; // Sekunden, bis der Gastgeber ohne Fehlende weitermachen darf
+export function leiste({ room, S, me, isHost, H, quit, raus, gone, fehlt, stand, behalten, weiter, next, neu = "Neustart" }) {
+  let f = null, t0 = 0;
+  const ohne = (box, w, ab, t, los) => { if (!(isHost && w.length && performance.now() - ab > GEDULD * 1000)) box.replaceChildren(); else if (!box.firstChild) box.append(h("button", { class: "btn sec", style: { width: "100%" }, onclick: los }, t, h("small", null, "wer nicht reagiert, setzt aus"))); };
+  const upd = () => {
+    if (!f) return; const s = S(), id = me(), w = s.end ? [] : fehlt(), k = [s.end, s.raus?.[id], s.ok?.[id]].join();
+    if (f.k !== k) {
+      f.k = k; f.w = h("p", { class: "mut ctr sm" }); f.b = h("div"); const B = (c, t, sub, go) => h("button", { class: "btn " + c, onclick: go }, t, sub && h("small", null, sub)), act = a => () => { sfx.tap(); room.act({ p: id, r: s.r, k: a }); };
+      f.replaceChildren(...(s.end ? [h("div", { class: "row" }, B("sec", "Aussteigen", isHost ? "schließt den Tisch" : null, isHost ? quit : raus), isHost && B("", neu, "jeder setzt neu", () => H.again())), !isHost && h("p", { class: "mut ctr sm" }, "Oder warten: Startet der Gastgeber neu, entscheidest du wieder über deinen Einsatz.")]
+        : s.raus?.[id] ? [h("p", { class: "ctr" }, `Du bist raus. ${stand(s)}`), f.w, f.b] : s.ok?.[id] ? [h("p", { class: "ctr plus" }, "Du bist weiter dabei."), f.w, f.b]
+        : [h("div", { class: "row" }, B("sec", "Aussteigen", behalten, act("raus")), B("", ...weiter(s), act("ok"))), f.w, f.b]).filter(Boolean));
+    }
+    if (!s.end) { f.w.textContent = w.length ? "Es überlegen noch: " + w.join(", ") : ""; ohne(f.b, w, t0, "Ohne Fehlende weiter", next); }
+  };
+  const zeigen = () => { const x = f = h("div", { class: "fuss", style: { display: "grid", gap: "8px" } }); t0 = performance.now(); const iv = setInterval(() => gone() || !x.isConnected || S()?.ph !== "res" ? clearInterval(iv) : upd(), 1000); return f; };
+  return { ohne, zeigen, upd };
+}
 // Rangfolge aus Punkten: [[id, id], [id]]
 export const groups = pts => [...new Set(Object.values(pts))].sort((a, b) => b - a).map(v => Object.keys(pts).filter(k => pts[k] === v));
 
