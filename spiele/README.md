@@ -2,6 +2,7 @@
 Spielesammlung für zwischendurch, unabhängig vom Quiztesse-Scoreboard im Hauptordner. Kein Build nötig, reine Webseite.
 
 - Aufruf: `https://<github-name>.github.io/<repo>/spiele/`
+- Spiele mit echten Karten (Uno, Black Jack): `zaehl.js` zählt nur und verschiebt Chips. Kurs in `KURS` (Chips pro Euro).
 - Neues Spiel: Datei in `games/` mit `export async function play(ctx)`, Regeln und Erklärung in `spiele.js`, Eintrag in `sw.js`, Motiv in `PIC` (`blatt.js`).
 - Alle Motive (Spielerbilder, Symbole) stehen als SVG in `bild.js`, die Erklärblätter baut `blatt.js`.
 - Nach jeder Änderung `VERSION` in `sw.js` hochzählen, sonst zeigen installierte Apps den alten Stand.

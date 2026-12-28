@@ -3,7 +3,7 @@ import { h, sfx } from "./core.js";
 import { bild } from "./bild.js";
 import { HAND, anzahl } from "./spiele.js";
 // Welches Motiv aus bild.js zu welchem Spiel gehört
-export const PIC = { korken: "korken", sjoel: "sjoel", golf: "golf", tablett: "tablett", feuer: "leuchtturm", stopp: "uhr", carbid: "kanne", finger: "welle", auktion: "auktion", bombe: "boeller", strand: "truhe", faehre: "faehre", teufel: "teufel", schulden: "hai", koffer: "koffer", meier: "becher", klappe: "megafon", flasche: "flasche", spion: "spion", zeig: "zeig", eis: "watt", derby: "pferd", rennen: "geld", absturz: "flugzeug" };
+export const PIC = { korken: "korken", sjoel: "sjoel", golf: "golf", tablett: "tablett", feuer: "leuchtturm", stopp: "uhr", carbid: "kanne", finger: "welle", auktion: "auktion", bombe: "boeller", strand: "truhe", faehre: "faehre", teufel: "teufel", schulden: "hai", koffer: "koffer", meier: "becher", klappe: "megafon", flasche: "flasche", spion: "spion", zeig: "zeig", eis: "watt", derby: "pferd", rennen: "geld", absturz: "flugzeug", uno: "karten", bj: "pik" };
 export const kachel = (g, tag = "button", p = {}) => h(tag, { class: "kachel", ...p }, bild(PIC[g.id]), h("b", null, g.n), h("small", null, g.t));
 export function blatt(g, root, zu) {
   const m = g.mehr, close = () => { o.remove(); zu?.(); }, S = (t, ...k) => h("section", null, h("h3", null, t), k);

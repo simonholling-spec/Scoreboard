@@ -52,6 +52,10 @@ export function record(game, ranking, stakes = {}) {
   const m = { id: uid(), t: Date.now(), g: game, r: ranking, d: delta }; db.matches.push(m); save(); hooks.match?.(m);
   return { delta };
 }
+// Chips nach einem Spiel mit echten Karten verschieben (zaehl.js)
+export function umbuchen(game, ranking, d) { for (const [id, x] of Object.entries(d)) byId(id).chips += x; const m = { id: uid(), t: Date.now(), g: game, r: ranking, d }; db.matches.push(m); save(); hooks.match?.(m); return m; }
+// Eintrag bleibt sichtbar (alt), zählt aber nicht mehr. r darf nie leer sein, sonst verwirft ihn die Datenbank.
+export function zuruecknehmen(id) { const m = db.matches.find(x => x.id === id); if (!m?.d || Object.entries(m.d).some(([i, x]) => (byId(i)?.chips || 0) - x < 0)) return false; for (const [i, x] of Object.entries(m.d)) byId(i).chips -= x; m.alt = m.d; delete m.d; m.r = [["-"]]; save(); hooks.match?.(m); return true; }
 // ---------- Bank ----------
 // Jede Buchung bleibt für immer stehen, Fehler werden mit einer Gegenbuchung korrigiert.
 export function book(id, a, by, x) { const p = byId(id); a = Math.round(a); if (!p || !a || p.chips + a < 0) return false; const e = { id: uid(), t: Date.now(), p: id, a, by, ...(x ? { x } : {}) }; db.bank.push(e); p.chips += a; save(); hooks.bank?.(e); return true; }

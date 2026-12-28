@@ -46,7 +46,7 @@ h1,h2,h3,.disp{font-family:var(--disp);font-weight:400;line-height:1;text-transf
 .karte.gross{width:206px;padding:24px 14px 0;aspect-ratio:.7;align-self:center;flex:none}.karte.gross .wert{font-size:50px;align-self:flex-start;margin-left:6px;line-height:.8}.karte.gross .wert small{display:block;font:700 13px/1 Barlow;margin-top:5px}.karte.gross .av{width:112px;padding:9px;margin:-34px 0 8px 46px}.karte.gross .nm{font-size:32px;border-bottom:2px solid rgba(0,0,0,.25);padding-bottom:5px;width:100%;text-align:center}
 .karte .werte{display:grid;grid-template-columns:1fr 1fr;gap:3px 16px;margin-top:8px;font-size:13px;font-weight:700}.karte .werte b{font:400 19px/1 var(--disp)}
 .crew .neu{display:grid;place-items:center;width:100%;aspect-ratio:.6;border:2px dashed var(--line);color:var(--mut)}.crew .neu .bild{width:24px;height:24px}
-.saal{--s:#2de2ff}.s-zocken{--s:#ff3d7f}.s-bluff{--s:#9d6bff}.s-eigen{--s:#d4ff2a}
+.saal{--s:#2de2ff}.s-zocken{--s:#ff3d7f}.s-bluff{--s:#9d6bff}.s-eigen{--s:#d4ff2a}.s-echt{--s:#ff9a3b}
 .saal h2{font-size:30px;margin:6px 0 9px;display:flex;align-items:center;gap:9px}.saal h2:before{content:"";width:9px;height:22px;background:var(--s);transform:skewX(-14deg)}
 .wand{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .kachel{position:relative;height:112px;overflow:hidden;background:var(--bg2);color:#fff;text-align:left;clip-path:var(--ecke)}.wand .kachel:first-child:nth-last-child(odd){grid-column:1/-1;height:120px}
@@ -136,3 +136,10 @@ h1,h2,h3,.disp{font-family:var(--disp);font-weight:400;line-height:1;text-transf
 .frei{display:flex;justify-content:center;gap:4px;width:100%}.frei button{flex:1;min-width:0;max-width:70px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 0;font-size:13px;font-weight:700;border-bottom:4px solid transparent}.frei span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.frei .on{border-color:var(--o)}.frei .ok{color:var(--gut)}.frei .ok .av{opacity:.45}
 .punkte{display:flex;gap:14px;height:18px}.punkte i{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 2px var(--mut)}.punkte .an{background:var(--o);box-shadow:none}
 .zahlen{gap:7px}.zahlen button{aspect-ratio:auto;height:clamp(42px,8vh,58px);font-size:28px}
+/* Am echten Tisch */
+.scroll h3{font-size:24px}.wahl{display:flex;gap:5px;width:100%}.wahl button{flex:1;min-width:0;min-height:46px;padding:4px 3px;background:#2a3763;color:#fff;font-weight:700;font-size:15.5px;line-height:1.05}.wahl .on{background:var(--o);color:var(--ink)}
+.bk{flex:none;min-width:54px;min-height:44px;padding:0 10px;font-weight:700;color:var(--mut);box-shadow:inset 0 0 0 2px var(--line)}.bk.on{background:var(--o);color:var(--ink);box-shadow:none}
+.preis{display:flex;align-items:center}.preis button{width:58px;height:58px;background:#2a3763;font:400 34px/1 var(--disp)}.preis b{display:block;font:400 34px/1 var(--disp)}
+.zeile{gap:6px}.zeile button{flex:none;width:44px;height:46px;background:#2a3763;font-weight:700}.zeile .n{flex:none;width:30px;text-align:center;font:400 28px/1 var(--disp)}
+.hand{display:block}.hand .wahl{margin-top:8px}.hand .wahl button{font-size:14px}.bankzeile{box-shadow:inset 0 0 0 2px var(--o)}.btn.klein{font-size:20px;padding:13px 6px}.letzte{background:none}
+@media(max-width:360px){.zeile .av{display:none}.zeile button{width:40px}.zeile .n{width:26px}.hand .wahl button{font-size:12.5px}.pl.hand,.pl.zeile{padding-inline:8px}}

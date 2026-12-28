@@ -3,6 +3,8 @@
 const I = 'fill="var(--i,#14347c)" stroke="none"', W = 'fill="var(--w,#86a9da)"', L = 'fill="var(--l,#d2e1f3)"', N = 'fill="var(--n,#fbfdfc)"', O = 'fill="var(--o,#ff6a13)"', T = 'stroke-width="2"', dot = (x, y, r = 2.6) => `<circle cx="${x}" cy="${y}" r="${r}" ${I}/>`;
 const wave = (y, x = 8, n = 4) => `<path d="M${x} ${y}${"q5 -5 10 0t10 0".repeat(n)}" ${T}/>`;
 const M = {
+  karten: `<g transform="rotate(-24 50 90)"><rect x="29" y="18" width="42" height="62" rx="6" ${W}/></g><g transform="rotate(20 50 90)"><rect x="29" y="18" width="42" height="62" rx="6" ${N}/><ellipse cx="50" cy="49" rx="11" ry="21" transform="rotate(28 50 49)" ${O}/></g>`,
+  pik: `<g transform="rotate(-16 50 90)"><rect x="20" y="16" width="46" height="66" rx="6" ${W}/></g><g transform="rotate(10 50 60)"><rect x="32" y="18" width="48" height="68" rx="6" ${N}/><path d="M56 32c4 9 16 13 16 23 0 8-9 10-13 4l3 13H50l3-13c-4 6-13 4-13-4 0-10 12-14 16-23z" ${I}/></g>`,
   herz: `<path d="M50 86C18 62 10 46 12 32c3-16 26-20 38-2 12-18 35-14 38 2 2 14-6 30-38 54z" ${O}/>`,
   moehre: `<path d="M22 82C30 54 46 36 62 34c8 0 12 6 10 14-4 16-24 28-50 34z" ${O}/><path d="m36 62 8 6M46 48l9 7" ${T}/><path d="M66 36c-2-12 2-20 10-26 0 10-2 16-6 22 8-6 14-8 22-6-6 8-14 12-24 12" ${W}/>`,
   banane: `<path d="M18 22c4 34 24 54 60 54 6 0 10-6 6-10C58 62 38 48 28 20c-3-6-10-4-10 2z" ${L}/><path d="M22 26c6 30 24 46 58 46M20 18l-3-8M84 72l7 5" ${T}/>`,

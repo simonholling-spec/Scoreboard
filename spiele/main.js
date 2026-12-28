@@ -5,8 +5,10 @@ import { av, bild, chips, motiv } from "./bild.js";
 import { karte } from "./karte.js";
 import { SPIELE as G, SAELE, HAND, anzahl } from "./spiele.js";
 import { blatt, kachel, kurz, PIC } from "./blatt.js";
+import * as echt from "./zaehl.js";
 const app = document.getElementById("app"), ALT = { kurz: "Kurzschluss", reihen: "Zwei Reihen", turm: "Kneipenturm", cornhole: "Cornhole" };
-const game = id => G.find(g => g.id === id) || (ALT[id] ? { n: ALT[id] } : null), meta = game, chipsOf = id => byId(id)?.chips, mine = () => byId(db.me);
+const WERTUNG = [...G, echt.ECHT[0]]; // Black Jack bewegt nur Chips
+const game = id => G.find(g => g.id === id) || echt.ECHT.find(g => g.id === id) || (ALT[id] ? { n: ALT[id] } : null), meta = game, chipsOf = id => byId(id)?.chips, mine = () => byId(db.me);
 let atHome = false;
 const show = (...k) => { atHome = false; app.replaceChildren(h("div", { class: "screen" }, ...k)); };
 const ib = (n, label, onclick, s) => h("button", { class: "ib", "aria-label": label, onclick }, bild(n, s));
@@ -30,7 +32,7 @@ function home() {
     open.map(t => h("button", { class: "banner", onclick: () => { unlockAudio(); joinRace(t.code); } }, byId(t.by) && av(byId(t.by), 46), h("span", { class: "grow" }, h("b", null, game(t.g)?.n), `${byId(t.by)?.name || "Jemand"} hat einen Tisch offen`), h("b", null, "Rein da"))),
     !ps.length && [h("button", { class: "btn", onclick: truppe }, "Kader anlegen", h("small", null, "alle sechs auf einmal, nur beim Admin")), online() && h("button", { class: "btn sec", onclick: crewPage }, "Mit Code beitreten", h("small", null, "wenn der Admin schon alles angelegt hat"))],
     ps.length > 1 && h("button", { class: "btn", onclick: () => go(pick(G.filter(g => !g.online && (n < 2 || g.nums.includes(n))))) }, "Überrasch uns", h("small", null, "ein zufälliges Spiel")),
-    SAELE.map(([k, t]) => h("section", { class: "saal s-" + k }, h("h2", null, t), h("div", { class: "wand" }, G.filter(g => g.s === k).map(g => kachel(g, "button", { onclick: () => go(g) }))))),
+    SAELE.map(([k, t]) => h("section", { class: "saal s-" + k }, h("h2", null, t), h("div", { class: "wand" }, G.filter(g => g.s === k).map(g => kachel(g, "button", { onclick: () => go(g) }))))), ps.length > 1 && echt.saal(),
     !inCrew() && online() && h("button", { class: "banner new", onclick: crewPage }, bild("leute", 40), h("span", { class: "grow" }, h("b", null, "Eigene Handys verbinden"), "Dann sieht jeder Chips, Bank und Statistik bei sich"))));
   atHome = true; if (was && top) app.querySelector(".scroll").scrollTop = top;
 }
@@ -74,8 +76,12 @@ function seite(g) { // Spielseite: Regeln, Spieler, Einsätze
 let frei = null; // gilt für Revanchen mit denselben Einsätzen, aber höchstens FRIST
 const FRIST = 20 * 60000;
 function freigabe(g, ps) {
-  const bets = Object.fromEntries(ps.map(p => [p.id, amount(p, ps)])), ok = new Set(ps.filter(p => !bets[p.id]).map(p => p.id)); let cur = null, pin = "", neu = null, err = "";
-  const kopf = h("div", { class: "frei" }), wer = h("div", { class: "ctr" }), feld = h("div", { class: "punkte" }), weiter = h("button", { class: "btn", style: { width: "100%" }, onclick: () => fertig() }), los = () => { frei = { ids: ps.map(p => p.id).sort().join(), bets, t: Date.now() }; start(g, ps.map(p => byId(p.id))); };
+  const bets = Object.fromEntries(ps.map(p => [p.id, amount(p, ps)]));
+  pinRunde(ps, { titel: "Einsätze bestätigen", text: id => ["setzt ", h("b", null, `${fmt(bets[id])} Chips`)], frei: id => !bets[id], back: () => seite(g), done: () => { frei = { ids: ps.map(p => p.id).sort().join(), bets, t: Date.now() }; start(g, ps.map(p => byId(p.id))); } });
+}
+function pinRunde(ps, o) { // Handy geht rum, jeder tippt seine PIN
+  const ok = new Set(ps.filter(p => o.frei?.(p.id)).map(p => p.id)); let cur = null, pin = "", neu = null, err = "";
+  const kopf = h("div", { class: "frei" }), wer = h("div", { class: "ctr" }), feld = h("div", { class: "punkte" }), weiter = h("button", { class: "btn", style: { width: "100%" }, onclick: () => fertig() }), los = o.done;
   const next = () => { cur = ps.find(p => !ok.has(p.id))?.id; pin = ""; neu = null; err = ""; if (!cur) return los(); upd(); };
   const pass = () => { ok.add(cur); sfx.coin(); next(); };
   const fertig = () => {
@@ -87,12 +93,12 @@ function freigabe(g, ps) {
   };
   const upd = () => {
     const p = byId(cur); kopf.replaceChildren(...ps.map(q => h("button", { class: (q.id === cur ? "on" : "") + (ok.has(q.id) ? " ok" : ""), disabled: ok.has(q.id), "aria-label": `${q.name}${ok.has(q.id) ? ", bestätigt" : ""}`, onclick: () => { cur = q.id; pin = ""; neu = null; err = ""; upd(); } }, av(q, 46), h("span", null, ok.has(q.id) ? "✓" : q.name))));
-    wer.replaceChildren(h("h2", { style: { fontSize: "38px" } }, p.name), h("p", { style: { fontSize: "19px" } }, "setzt ", h("b", null, `${fmt(bets[cur])} Chips`)), h("p", { class: err ? "minus" : "mut" }, err || (p.pin ? "Mit deiner PIN bestätigen" : neu == null ? "Noch keine PIN. Denk dir eine aus, 4 bis 6 Ziffern" : "Neue PIN wiederholen")));
-    feld.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("i", { class: i < pin.length ? "an" : "" }))); weiter.disabled = pin.length < 4; weiter.textContent = p.pin || neu != null ? "Bestätigen" : "PIN festlegen";
+    wer.replaceChildren(h("h2", { style: { fontSize: "38px" } }, p.name), h("p", { style: { fontSize: "19px" } }, o.text(cur)), h("p", { class: err ? "minus" : "mut" }, err || (p.pin ? "Mit deiner PIN bestätigen" : neu == null ? "Noch keine PIN. Denk dir eine aus, 4 bis 6 Ziffern" : "Neue PIN wiederholen")));
+    feld.replaceChildren(...Array.from({ length: Math.max(4, pin.length) }, (_, i) => h("i", { class: i < pin.length ? "an" : "" }))); weiter.disabled = pin.length < 4; weiter.textContent = p.pin || neu != null ? o.knopf || "Bestätigen" : "PIN festlegen";
   };
   const taste = t => h("button", { "aria-label": t === "⌫" ? "Löschen" : t, onclick: () => { unlockAudio(); pin = t === "⌫" ? pin.slice(0, -1) : (pin + t).slice(0, 6); err = ""; sfx.tick(700); const p = byId(cur); if (p.pin && pinHash(pin) === p.pin) return pass(); upd(); } }, t); // richtige PIN braucht kein Bestätigen
   if (ps.every(p => ok.has(p.id))) return los();
-  show(bar("Einsätze bestätigen", () => seite(g)), h("div", { class: "scroll", style: { alignItems: "center", gap: "12px" } }, kopf, wer, feld, h("div", { class: "tk zahlen" }, ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(taste), h("span"), taste("0"), taste("⌫")), weiter)); next();
+  show(bar(o.titel, o.back), h("div", { class: "scroll", style: { alignItems: "center", gap: "12px" } }, kopf, wer, feld, h("div", { class: "tk zahlen" }, ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(taste), h("span"), taste("0"), taste("⌫")), weiter)); next();
 }
 const revanche = (g, ps) => frei && Date.now() - frei.t < FRIST && frei.ids === ps.map(p => p.id).sort().join() && ps.every(p => amount(p, ps) <= frei.bets[p.id]) ? start(g, ps) : freigabe(g, ps);
 async function start(g, ps) {
@@ -172,7 +178,7 @@ let bankOpen = null, bankTab = "bank";
 function bank(back = home) {
   const ps = people().sort((a, b) => b.chips - a.chips), ad = db.admin && byId(db.admin.id), can = isAdmin(), T = db.bank.reduce((s, e) => s + e.a, 0), rev = new Set(db.bank.map(e => e.x));
   const rows = bankTab === "bank" ? [...db.bank].reverse().map(e => h("div", { class: "pl" }, av(byId(e.p), 38), h("span", { class: "grow" }, h("b", null, `${byId(e.p)?.name || "?"} ${e.x ? "Storno" : e.a > 0 ? "kauft" : "zahlt aus"}`), h("div", { class: "sm mut" }, `${when(e.t)}, gebucht von ${byId(e.by)?.name || "?"}`)), h("b", { class: e.a > 0 ? "plus" : "minus" }, sg(e.a)), can && !e.x && !rev.has(e.id) && ib("zurueck", "Stornieren", () => { if (confirm(`Buchung ${sg(e.a)} für ${byId(e.p)?.name} stornieren?`)) { if (!book(e.p, -e.a, db.admin.id, e.id)) alert("Geht nicht: So viele Chips hat der Spieler nicht mehr."); bank(back); } }, 22)))
-    : db.matches.filter(m => Object.values(m.d || {}).some(Boolean)).slice(-80).reverse().map(m => h("div", { class: "pl" }, h("span", { class: "grow" }, h("b", null, game(m.g)?.n || "Spiel"), h("div", { class: "sm mut" }, when(m.t))), h("span", { class: "sm", style: { textAlign: "right" } }, Object.entries(m.d).filter(([, d]) => d).sort((a, b) => b[1] - a[1]).map(([i, d]) => h("div", { class: d > 0 ? "plus" : "minus" }, `${byId(i)?.name || "?"} ${sg(d)}`)))));
+    : db.matches.filter(m => Object.values(m.d || m.alt || {}).some(Boolean)).slice(-80).reverse().map(m => h("div", { class: "pl" }, h("span", { class: "grow" }, h("b", null, game(m.g)?.n || "Spiel"), h("div", { class: "sm mut" }, when(m.t), m.alt && ", zurückgenommen")), h("span", { class: "sm", style: { textAlign: "right", ...(m.alt ? { opacity: .5, textDecoration: "line-through" } : {}) } }, Object.entries(m.d || m.alt).filter(([, d]) => d).sort((a, b) => b[1] - a[1]).map(([i, d]) => h("div", { class: d > 0 ? "plus" : "minus" }, `${byId(i)?.name || "?"} ${sg(d)}`)))));
   bankOpen = h("div", { class: "scroll" }, h("div", { class: "kv", style: { gridTemplateColumns: "1fr 1fr" } }, h("div", null, h("b", null, fmt(T)), "Chips im Umlauf"), h("div", null, h("b", null, ad?.name || "–"), "Admin")),
     !ps.length ? h("p", { class: "mut" }, "Leg zuerst Spieler an.") : !ad ? h("button", { class: "btn", onclick: () => bankSetup(back) }, "Admin festlegen", h("small", null, "nur er kann Chips verkaufen und auszahlen")) : !can ? !inCrew() && h("button", { class: "btn sec", onclick: () => pinAsk(() => bank(back), () => bank(back)) }, `Ich bin ${ad.name}`, h("small", null, "mit PIN zum Buchen anmelden")) : h("button", { class: "btn", onclick: () => booking(null, back) }, "Alle gleich aufladen"),
     h("div", { class: "list" }, ps.map(p => { const b = bankOf(p.id); return h("button", { class: "pl", onclick: () => can ? booking(p, back) : may(p) && profile(p) }, av(p), h("span", { class: "grow" }, h("div", { class: "nm" }, p.name), h("div", { class: "sm mut" }, `${fmt(b.buy)} gekauft, ${fmt(b.sell)} ausgezahlt, ${sg(b.game)} erspielt`)), h("b", { class: "disp", style: { fontSize: "23px" } }, fmt(p.chips))); })), can && h("p", { class: "mut sm ctr" }, "Tipp auf einen Spieler, um Chips zu verkaufen oder auszuzahlen."),
@@ -191,10 +197,12 @@ function booking(p, back) {
   show(bar(p ? p.name : "Alle aufladen", () => bank(back)), h("div", { class: "scroll" }, p && h("div", { class: "row" }, av(p, 60), h("div", { class: "disp", style: { fontSize: "30px" } }, `${fmt(p.chips)} Chips`)), inp, h("div", { class: "row" }, [50, 100, 200, 500].map(v => h("button", { class: "btn sec", style: { padding: "13px 4px" }, onclick: () => inp.value = v }, v))), p && h("button", { class: "btn sec", onclick: () => inp.value = p.chips }, "Ganzer Kontostand"), err, h("button", { class: "btn", onclick: () => go(1) }, "Chips verkaufen", h("small", null, p ? `${p.name} kauft` : "jeder bekommt denselben Betrag")), p && h("button", { class: "btn red", onclick: () => go(-1) }, "Auszahlen", h("small", null, `${p.name} gibt Chips zurück`)), p?.pin && p.id !== db.admin.id && h("button", { class: "btn sec", onclick: () => { if (confirm(`PIN von ${p.name} zurücksetzen? Beim nächsten Anmelden legt ${p.name} eine neue fest.`)) { delete p.pin; save(); hooks.player(p); bank(back); } } }, "PIN zurücksetzen")));
 }
 
+echt.init({ show, bar, home, bank, freigabe: pinRunde });
+
 // ---------- Statistik ----------
 function board(gid = "") {
   const ps = people().map(p => { const s = stats(p.id), x = gid ? s.games[gid] || { n: 0, w: 0 } : s; return { p, s, n: x.n, w: x.w, r: x.n ? Math.round(x.w / x.n * 100) : 0 }; }).sort((a, b) => b.w - a.w || b.r - a.r || b.p.chips - a.p.chips);
-  show(bar("Bestenliste", home), h("div", { class: "scroll" }, h("div", { class: "seg", style: { flexWrap: "nowrap", overflowX: "auto", flex: "none", margin: "0 -16px", padding: "0 16px" } }, [{ id: "", n: "Alle Spiele" }, ...G].map(g => h("button", { class: g.id === gid ? "on" : "", style: { whiteSpace: "nowrap" }, onclick: () => board(g.id) }, g.n))),
+  show(bar("Bestenliste", home), h("div", { class: "scroll" }, h("div", { class: "seg", style: { flexWrap: "nowrap", overflowX: "auto", flex: "none", margin: "0 -16px", padding: "0 16px" } }, [{ id: "", n: "Alle Spiele" }, ...WERTUNG].map(g => h("button", { class: g.id === gid ? "on" : "", style: { whiteSpace: "nowrap" }, onclick: () => board(g.id) }, g.n))),
     ps.length ? h("div", { class: "list" }, ps.map((x, i) => h("button", { class: "res" + (i === 0 && x.w ? " w" : ""), style: { textAlign: "left" }, onclick: () => may(x.p) && profile(x.p) }, h("span", { class: "pos" }, i + 1), av(x.p), h("span", { class: "grow" }, h("b", null, x.p.name), h("div", { class: "sm" }, `${x.n} Spiele, ${x.r} % gewonnen${!gid && x.s.streak > 1 ? `, ${x.s.streak} in Folge` : ""}`)), h("span", { class: "ctr" }, h("b", { class: "disp", style: { fontSize: "24px" } }, x.w), h("div", { class: "sm" }, x.w === 1 ? "Sieg" : "Siege"))))) : h("p", { class: "mut ctr" }, "Leg zuerst Spieler an.")));
 }
 function profile(p, vs) {
@@ -204,7 +212,7 @@ function profile(p, vs) {
     h("div", { class: "row", style: { flexDirection: "column" } }, karte(p, werte(p)), h("div", null, h("div", { class: "mut sm" }, (b => `${fmt(b.buy)} gekauft, ${fmt(b.sell)} ausgezahlt, ${b.game >= 0 ? "+" : "−"}${fmt(Math.abs(b.game))} erspielt`)(bankOf(p.id))))),
     h("div", { class: "kv" }, [[s.best, "längste Serie"], [fav ? game(fav[0])?.n || "–" : "–", "Lieblingsspiel"], [s.fear?.p.name || "–", "Angstgegner"], [s.prey?.p.name || "–", "Lieblingsopfer"], [best ? game(best[0])?.n || "–" : "–", "stärkstes Spiel"]].map(([v, l]) => h("div", null, h("b", { style: { fontSize: String(v).length > 7 ? "21px" : "" } }, v), l))),
     h("h3", { style: { fontSize: "22px" } }, "Eins gegen eins"), others.length ? h("div", { class: "list" }, others.map(q => { const x = h2h(p.id, q.id), n = x.w + x.l + x.d || 1, open = vs === q; return h("div", { class: "pl", style: { display: "block" } }, h("button", { class: "pick", style: { width: "100%" }, onclick: () => profile(p, open ? null : q) }, av(q), h("span", { class: "grow" }, h("span", { class: "row" }, h("span", { class: "nm grow" }, q.name), h("b", { class: "disp", style: { fontSize: "22px" } }, `${x.w} : ${x.l}`)), h("span", { class: "hb", style: { marginTop: "5px" } }, h("i", { style: { width: x.w / n * 100 + "%", background: p.color } }), h("i", { style: { width: x.d / n * 100 + "%", background: "#b9c9e2" } }), h("i", { style: { width: x.l / n * 100 + "%", background: q.color, marginLeft: "auto" } })))),
-      open && h("div", { style: { padding: "8px 4px 2px 54px" } }, G.map(g => [g, h2h(p.id, q.id, g.id)]).filter(([, y]) => y.w + y.l + y.d).map(([g, y]) => h("div", { class: "row sm" }, h("span", { class: "grow" }, g.n), h("b", null, `${y.w} : ${y.l}${y.d ? ` (${y.d}x gleich)` : ""}`))), !(x.w + x.l + x.d) && h("span", { class: "sm mut" }, "Noch kein Duell"))); })) : h("p", { class: "mut" }, "Noch keine Gegner."), h("p", { class: "mut sm" }, "Bei mehr als zwei Spielern zählt jeder gegen jeden nach Platzierung.")));
+      open && h("div", { style: { padding: "8px 4px 2px 54px" } }, WERTUNG.map(g => [g, h2h(p.id, q.id, g.id)]).filter(([, y]) => y.w + y.l + y.d).map(([g, y]) => h("div", { class: "row sm" }, h("span", { class: "grow" }, g.n), h("b", null, `${y.w} : ${y.l}${y.d ? ` (${y.d}x gleich)` : ""}`))), !(x.w + x.l + x.d) && h("span", { class: "sm mut" }, "Noch kein Duell"))); })) : h("p", { class: "mut" }, "Noch keine Gegner."), h("p", { class: "mut sm" }, "Bei mehr als zwei Spielern zählt jeder gegen jeden nach Platzierung.")));
 }
 function settings() {
   const file = h("input", { type: "file", accept: ".json,application/json", style: { display: "none" }, onchange: async () => { try { const d = JSON.parse(await file.files[0].text()); if (!valid(d)) throw 0; if (confirm(`Backup mit ${d.players.length} Spielern und ${d.matches.length} Spielen laden? Der jetzige Stand wird ersetzt.`)) { leaveCrew(); replaceDb({ ...d, crew: null, out: [], key: null, me: null }); home(); } } catch { alert("Das ist kein gültiges Backup."); } } });
