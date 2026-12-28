@@ -14,6 +14,13 @@ const bar = (t, back, r) => h("div", { class: "bar" }, ib("zurueck", "Zurück", 
 const sel = () => db.sel.map(byId).filter(p => p && !p.gone);
 
 const may = p => !inCrew() || isAdmin() || p?.id === db.me; // fremde Konten sind tabu, außer für den Banker
+// Die Truppe: ein Tipp legt alle an, die noch fehlen. Ändern geht danach wie bei jedem Spieler.
+const TRUPPE = [["Benny", "moewe"], ["Sauii", "robbe"], ["Tewes Tewes", "anker"], ["Juli", "krabbe"], ["Gotti", "pommes"], ["Simon", "leuchtturm"]];
+const fehlt = () => TRUPPE.filter(([n]) => !people().some(p => p.name.toLowerCase() === n.toLowerCase()));
+function truppe() {
+  for (const [name, m] of fehlt()) { const ps = people(), n = addPlayer({ name, emoji: ps.some(p => p.emoji === m) ? pick(MOTIVE.filter(x => !ps.some(p => p.emoji === x))) : m, color: COLORS.find(c => !ps.some(p => p.color === c)) || pick(COLORS) }); if (db.sel.length < 6) db.sel.push(n.id); }
+  save(); navigator.storage?.persist?.(); sfx.good(); home();
+}
 function home() {
   if (inCrew() && !mine()) return whoAmI(home, null);
   const ps = people(), n = sel().length, open = inCrew() ? tables() : [], top = app.querySelector(".scroll")?.scrollTop, was = atHome, go = g => { unlockAudio(); sfx.tap(); seite(g); };
@@ -21,7 +28,7 @@ function home() {
     h("div", { class: "pano" }, h("span", { svg: PANO, style: { display: "contents" } }), h("h1", null, "Kurze", h("br"), "Runde"), h("div", { class: "nav nacht" }, ib("bank", "Bank", () => bank()), inCrew() && ib("leute", "Eure Runde", crewPage), ib("pokal", "Statistik", () => board()), ib("rad", "Einstellungen", settings))),
     h("div", { class: "crew" }, ps.map(p => h("button", { onclick: () => may(p) ? profile(p) : board() }, dot(av(p, 52), p), h("span", { class: "nm" }, p.name), chips(p.chips))), may() && h("button", { onclick: () => edit() }, h("span", { class: "neu" }, bild("plus")), h("span", null, "Neu"))),
     open.map(t => h("button", { class: "banner", onclick: () => { unlockAudio(); joinRace(t.code); } }, byId(t.by) && av(byId(t.by), 46), h("span", { class: "grow" }, h("b", null, game(t.g)?.n), `${byId(t.by)?.name || "Jemand"} hat einen Tisch offen`), h("b", null, "Rein da"))),
-    !ps.length && h("button", { class: "btn", onclick: () => edit() }, "Ersten Spieler anlegen"),
+    !ps.length && [h("button", { class: "btn", onclick: truppe }, "Truppe anlegen", h("small", null, "alle sechs auf einmal, nur beim Admin")), online() && h("button", { class: "btn sec", onclick: crewPage }, "Mit Code beitreten", h("small", null, "wenn der Admin schon alles angelegt hat"))],
     ps.length > 1 && h("button", { class: "btn", onclick: () => go(pick(G.filter(g => !g.online && (n < 2 || g.nums.includes(n))))) }, "Überrasch uns", h("small", null, "ein zufälliges Spiel")),
     SAELE.map(([k, t]) => h("section", { class: "saal" }, h("h2", null, t), h("div", { class: "wand" }, G.filter(g => g.s === k).map(g => kachel(g, "button", { onclick: () => go(g) }))))),
     !inCrew() && online() && h("button", { class: "banner new", onclick: crewPage }, bild("leute", 40), h("span", { class: "grow" }, h("b", null, "Eigene Handys verbinden"), "Dann sieht jeder Chips, Bank und Statistik bei sich"))));
@@ -179,7 +186,8 @@ function settings() {
     h("div", { class: "how" }, h("p", null, inCrew() ? "Chips und Statistik sind für alle Handys in eurer Runde gespeichert." : "Konten und Statistik liegen nur auf diesem Handy. Verbindet eure Handys oder mach ab und zu ein Backup.")),
     h("button", { class: "btn", onclick: async () => { const f = new File([JSON.stringify(db)], `kurze-runde-${new Date().toISOString().slice(0, 10)}.json`, { type: "application/json" }); try { if (navigator.canShare?.({ files: [f] })) return await navigator.share({ files: [f] }); } catch (e) { if (e.name === "AbortError") return; } const a = h("a", { href: URL.createObjectURL(f), download: f.name }); a.click(); } }, "Backup sichern"), file, h("button", { class: "btn sec", onclick: () => file.click() }, "Backup laden"),
     h("button", { class: "btn sec", onclick: () => { if (db.matches.length && (!db.admin || isAdmin() || (alert("Das darf nur der Admin."), false)) && confirm(`Siege und Statistik ${inCrew() ? "für ALLE in der Runde " : ""}löschen? Chips und Bank bleiben unverändert.`)) { db.matches = []; db.players.forEach(p => { p.base = p.chips - db.bank.reduce((s, e) => s + (e.p === p.id ? e.a : 0), 0); }); save(); if (inCrew()) hooks.reset(); home(); } } }, "Statistik zurücksetzen"),
-    h("div", { class: "how" }, h("b", null, "Als App aufs Handy"), h("p", null, "iPhone: in Safari auf Teilen, dann „Zum Home-Bildschirm“. Android: im Chrome-Menü „App installieren“. Einmal mit Internet öffnen, danach geht das Spielen an einem Handy auch offline."), h("p", null, "Wichtig: erst installieren, dann Spieler anlegen. Die App hat auf dem iPhone einen eigenen Speicher."))));
+    may() && !!fehlt().length && h("button", { class: "btn sec", onclick: () => { if (confirm(`${fehlt().map(x => x[0]).join(", ")} anlegen?`)) truppe(); } }, "Fehlende aus der Truppe anlegen"),
+    h("div", { style: { display: "grid", gap: "8px" } }, h("h3", { style: { fontSize: "24px" } }, "Als App aufs Handy"), h("p", null, "iPhone: in Safari auf Teilen, dann „Zum Home-Bildschirm“. Android: im Chrome-Menü „App installieren“. Einmal mit Internet öffnen, danach geht das Spielen an einem Handy auch offline."), h("p", null, "Wichtig: erst installieren, dann Spieler anlegen. Die App hat auf dem iPhone einen eigenen Speicher."))));
 }
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});

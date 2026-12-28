@@ -1,5 +1,5 @@
 // Offline-Betrieb: beim ersten Öffnen wird alles gespeichert. Bei Änderungen VERSION hochzählen.
-const VERSION = "kr-9";
+const VERSION = "kr-10";
 const SPIELE = ["korken", "sjoel", "golf", "feuer", "stopp", "tablett", "carbid", "finger", "auktion", "bombe", "strand", "faehre", "teufel", "schulden", "koffer", "meier", "klappe", "flasche", "spion", "zeig", "eis", "derby", "rennen", "absturz"];
 const FILES = ["./","index.html","style.css","config.js","core.js","bild.js","pano.js","spiele.js","blatt.js","platz.js","net.js","crew.js","tisch.js","main.js","discs.js","art.js",...["horse","horse-mask","lane","turf","dirt","stand"].map(n => `art/${n}.webp`),"manifest.webmanifest","icon-180.png","icon-192.png","icon-512.png",
   "vendor/qrcode.js","vendor/sansita.woff2","vendor/rye.woff2","vendor/alegreya-500.woff2","vendor/alegreya-800.woff2",
